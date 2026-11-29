@@ -41,13 +41,13 @@ with A.app.app_context():
 print('--- 1. Bibliothèque : amorçage et gestion par le super admin')
 with A.app.app_context():
     codes = {b.code for b in M.ModuleBibliothequeFormation.query}
-    verif('13 modules amorcés (7 contrôle interne + 6 conformité), tous publiés', codes == fb.CODES and len(codes) == 13
-          and M.ModuleBibliothequeFormation.query.filter_by(statut='publie').count() == 13, len(codes))
+    verif('25 modules amorcés (7 contrôle interne + 6 conformité + 12 métier), tous publiés', codes == fb.CODES and len(codes) == 25
+          and M.ModuleBibliothequeFormation.query.filter_by(statut='publie').count() == 25, len(codes))
     verif('parcours contrôle interne : 7 modules dans l’ordre', [b.code for b in M.ModuleBibliothequeFormation.query.filter_by(
         parcours='controle_interne').order_by(M.ModuleBibliothequeFormation.ordre)] == ['ci_bases', 'ci_cartographie_risques', 'ci_processus',
                                                                                         'ci_carto_processus', 'ci_campagnes_n1', 'ci_controle_n2', 'ci_plans_action'])
     lot2.amorcer(A.app)
-    verif('amorçage relancé : rien en double, rien de modifié', M.ModuleBibliothequeFormation.query.count() == 13
+    verif('amorçage relancé : rien en double, rien de modifié', M.ModuleBibliothequeFormation.query.count() == 25
           and all(b.version == 1 for b in M.ModuleBibliothequeFormation.query))
     b0 = M.ModuleBibliothequeFormation.query.filter_by(code='cybersecurite').first()
     b1 = M.ModuleBibliothequeFormation.query.filter_by(code='ethique_alerte').first()

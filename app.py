@@ -37617,6 +37617,7 @@ def escalader_incident(id):
         # Incrémenter le niveau
         incident.niveau_escalade += 1
         incident.escalade_date = datetime.utcnow()
+        incident.escalation_date = incident.escalade_date   # champ lu par le suivi des escalades et le calcul du délai
         incident.escalation_auto = False
         incident.raison_escalade = raison
         incident.derniere_action_date = datetime.utcnow()

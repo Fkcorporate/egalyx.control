@@ -2,8 +2,8 @@
 {% import "_macros/page.html" as pg %}
 {% set v = saisie or {} %}
 {% block title %}{{ mod.titre if mod else 'Nouveau module' }} — Formations à la conformité{% endblock %}
-{% block styles %}{{ pg.styles() }}<style>
-  .fq-question { border: 1px solid var(--bs-border-color); border-radius: 10px; padding: .9rem 1rem; margin-bottom: .75rem; background: var(--bs-body-bg); }
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_formation_styles.html" %}<style>
+  .fq-question { border: 1px solid var(--bs-border-color); border-radius: 14px; padding: .9rem 1rem; margin-bottom: .75rem; background: var(--bs-body-bg); }
   .fq-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
   .fq-tete strong { font-size: .9rem; }
   .fq-choix { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
@@ -12,20 +12,29 @@
   .fm-format code { font-size: .78rem; }
 </style>{% endblock %}
 {% block content %}
-<div class="container" style="max-width: 960px;">
-  {% if bib %}
-  {{ pg.entete(mod.titre if mod else 'Nouveau module de la bibliothèque', 'fa-book', 'Bibliothèque Egalyx — ' ~ (('version ' ~ mod.version ~ ', ' ~ ('publié pour les clients' if mod.statut == 'publie' else 'brouillon, invisible des clients')) if mod else 'visible par les clients une fois publié'), retour=url_for('formation_conformite.bib_admin')) }}
-  {% else %}
-  {% call pg.entete(mod.titre if mod else 'Nouveau module', 'fa-book-open', ('Version ' ~ mod.version ~ ' — ' ~ ({'publie': 'publié', 'archive': 'archivé'}.get(mod.statut, 'brouillon'))) if mod else 'Contenu à lire ou à regarder, puis quiz', retour=url_for('formation_conformite.accueil')) %}
-    {% if mod %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('formation_conformite.module_apercu', mid=mod.id) }}"><i class="fas fa-eye me-1"></i>Aperçu</a>{% endif %}
-  {% endcall %}
-  {% endif %}
+{% set th = formation_theme((v.categorie if saisie else (mod.categorie if mod else 'autre'))) %}
+<div class="container fx" style="max-width: 1000px; --fc: {{ th.couleur }}; --fc2: {{ th.clair }};" id="fm-racine">
+  <section class="fx-couv fx-hero" style="padding-bottom: 1.5rem;" id="fm-couv">
+    <div class="fx-hero-grille">
+      <div>
+        <a class="fx-retour" href="{{ url_for('formation_conformite.bib_admin') if bib else url_for('formation_conformite.accueil') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i>{{ 'Bibliothèque Egalyx' if bib else 'Formations à la conformité' }}</a>
+        <div class="d-flex flex-wrap gap-2">
+          <span class="fx-puce"><i class="fas {{ th.icone }}" aria-hidden="true" id="fm-icone"></i><span id="fm-theme">{{ dict(CATEGORIES).get(th.code, 'Formation') if th.code != 'autre' else 'Autre' }}</span></span>
+          <span class="fx-puce">{% if bib %}Bibliothèque Egalyx — {% endif %}{% if mod %}version {{ mod.version }} · {{ {'publie': ('publié pour les clients' if bib else 'publié'), 'archive': 'archivé'}.get(mod.statut, 'brouillon') }}{% else %}nouveau module{% endif %}</span>
+        </div>
+        <h1>{{ mod.titre if mod else ('Nouveau module de la bibliothèque' if bib else 'Nouveau module') }}</h1>
+        <p class="fx-sous">Un contenu à lire ou à regarder, découpé en chapitres, puis un quiz.</p>
+        {% if mod and not bib %}<a class="fg-btn-verre" href="{{ url_for('formation_conformite.module_apercu', mid=mod.id) }}"><i class="fas fa-eye" aria-hidden="true"></i>Aperçu</a>{% endif %}
+      </div>
+      <div id="fm-dessin">{{ formation_illustration(th.code, 'fx-dessin') }}</div>
+    </div>
+  </section>
   {% if maj_bib %}
-  <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
+  <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status" style="border-radius: 16px;">
     <span><strong>Nouvelle version dans la bibliothèque Egalyx</strong> (version {{ maj_bib.version }}, vous avez la version {{ mod.origine_version or 1 }}).
       La reprendre remplace le texte et le quiz de ce module ; les validations déjà obtenues sont conservées.</span>
     <form method="POST" action="{{ url_for('formation_conformite.module_mettre_a_jour', mid=mod.id) }}" onsubmit="return confirm('Remplacer le contenu de ce module par la nouvelle version ?');">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-warning">Reprendre la nouvelle version</button></form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="fx-btn petit" style="--fc: #b45309;"><i class="fas fa-download" aria-hidden="true"></i>Reprendre la nouvelle version</button></form>
   </div>
   {% elif mod and mod.origine and not bib %}
   <p class="pg-second"><i class="fas fa-book me-1"></i>Importé de la bibliothèque Egalyx (version {{ mod.origine_version or 1 }}).</p>
@@ -61,6 +70,13 @@
         <div class="col-md-6"><label class="form-label" for="profil">Proposé en priorité aux organisations</label>
           <select class="form-select" id="profil" name="profil">{% set pf = v.profil if saisie else (mod.profil if mod else 'tous') %}
             {% for code, lib in PROFILS.items() %}<option value="{{ code }}" {{ 'selected' if pf == code }}>{{ lib }}</option>{% endfor %}</select></div>
+        <fieldset class="col-12"><legend class="form-label fs-6 mb-1">Secteurs d’activité <span class="fq-aide">(aucune case : tous les secteurs)</span></legend>
+          <div class="d-flex flex-wrap gap-2">
+          {% for code, sct in SECTEURS.items() %}
+            <div class="form-check form-check-inline me-2"><input class="form-check-input" type="checkbox" name="secteurs" value="{{ code }}" id="sect_{{ code }}" {{ 'checked' if code in secteurs_choisis }}>
+              <label class="form-check-label small" for="sect_{{ code }}"><i class="fas {{ sct.icone }} me-1 text-secondary" aria-hidden="true"></i>{{ sct.libelle }}</label></div>
+          {% endfor %}
+          </div></fieldset>
         {% endif %}
       </div>
     {% endcall %}
@@ -79,16 +95,16 @@
 
     {% call pg.carte('Quiz', 'Facultatif : sans question, la personne valide par « J’ai lu et compris »') %}
       <div id="fq-liste" aria-live="polite"></div>
-      <button type="button" class="btn btn-sm btn-outline-primary" id="fq-ajouter"><i class="fas fa-plus me-1"></i>Ajouter une question</button>
+      <button type="button" class="fx-btn secondaire petit" id="fq-ajouter"><i class="fas fa-plus" aria-hidden="true"></i>Ajouter une question</button>
       <p class="fq-aide mt-2 mb-0">Cochez la ou les bonnes réponses. Une question est juste quand la personne coche exactement les bonnes réponses.
         Les bonnes réponses ne lui sont montrées qu'une fois le module validé.</p>
     {% endcall %}
 
     <div class="d-flex flex-wrap gap-2 mb-4">
       {% if not mod or mod.statut != 'publie' %}
-      <button class="btn btn-outline-primary" name="action" value="enregistrer">Enregistrer le brouillon</button>
-      <button class="btn btn-primary" name="action" value="publier">Enregistrer et publier</button>
-      {% else %}<button class="btn btn-primary" name="action" value="enregistrer">Enregistrer les modifications</button>{% endif %}
+      <button class="fx-btn secondaire" name="action" value="enregistrer">Enregistrer le brouillon</button>
+      <button class="fx-btn" name="action" value="publier"><i class="fas fa-paper-plane" aria-hidden="true"></i>Enregistrer et publier</button>
+      {% else %}<button class="fx-btn" name="action" value="enregistrer"><i class="fas fa-check" aria-hidden="true"></i>Enregistrer les modifications</button>{% endif %}
     </div>
     {% if mod and mod.statut == 'publie' %}<p class="fq-aide">{% if bib %}Modifier le texte ou le quiz d'un module publié crée une nouvelle version : les clients qui l'ont importé verront « Nouvelle version disponible » et choisiront de la reprendre.{% else %}Modifier le texte ou le quiz d'un module publié crée une nouvelle version ; les personnes qui l'ont déjà validé gardent leur validation (avec la version suivie).{% endif %}</p>{% endif %}
   </form>
@@ -121,7 +137,22 @@
   {% endcall %}
   {% endif %}
 </div>
+{% for code, _lib in CATEGORIES %}<template id="fm-dessin-{{ code }}">{{ formation_illustration(code, 'fx-dessin') }}</template>{% endfor %}
 <script>
+(function () {
+  var THEMES = {{ dict(CATEGORIES)|tojson }}, COULEURS = {};
+  {% for code, _lib in CATEGORIES %}{% set t = formation_theme(code) %}COULEURS[{{ code|tojson }}] = [{{ t.couleur|tojson }}, {{ t.clair|tojson }}, {{ t.icone|tojson }}];
+  {% endfor %}
+  var sel = document.getElementById('categorie'), racine = document.getElementById('fm-racine');
+  if (sel) sel.addEventListener('change', function () {
+    var c = COULEURS[sel.value] || COULEURS.autre; if (!c) return;
+    racine.style.setProperty('--fc', c[0]); racine.style.setProperty('--fc2', c[1]);
+    document.getElementById('fm-icone').className = 'fas ' + c[2];
+    document.getElementById('fm-theme').textContent = THEMES[sel.value] || 'Autre';
+    var tpl = document.getElementById('fm-dessin-' + sel.value);
+    if (tpl) document.getElementById('fm-dessin').innerHTML = tpl.innerHTML;
+  });
+})();
 (function () {
   var liste = document.getElementById('fq-liste'), champ = document.getElementById('questions_json');
   var questions = [];

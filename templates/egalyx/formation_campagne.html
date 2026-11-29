@@ -1,70 +1,100 @@
 {% extends "base.html" %}
-{% import "_macros/page.html" as pg %}
 {% block title %}{{ c.titre }} — Formations à la conformité{% endblock %}
-{% block styles %}{{ pg.styles() }}{% endblock %}
-{% set BADGE = {'reussi': 'success', 'en_cours': 'primary', 'a_faire': 'secondary', 'en_retard': 'danger'} %}
+{% block styles %}{% include "egalyx/_formation_styles.html" %}{% endblock %}
+{% set ETAT = {'reussi': 'reussi', 'en_cours': 'en_cours', 'a_faire': 'a_faire', 'en_retard': 'en_retard'} %}
 {% block content %}
-<div class="container" style="max-width: 1100px;">
-  {% call pg.entete(c.titre, 'fa-paper-plane', (mod.titre if mod else '') ~ (' — date limite ' ~ c.date_limite.strftime('%d/%m/%Y') if c.date_limite else ''), retour=url_for('formation_conformite.accueil')) %}
-    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('formation_conformite.campagne_export', kid=c.id) }}"><i class="fas fa-file-excel me-1"></i>Export Excel</a>
-  {% endcall %}
-
-  <div class="pg-kpis">
-    {{ pg.kpi('Personnes concernées', stats.total) }}
-    {{ pg.kpi('Validé', stats.reussi ~ ' (' ~ stats.taux ~ ' %)', 'var(--bs-success)' if stats.total and stats.reussi == stats.total else none) }}
-    {{ pg.kpi('Commencé', stats.en_cours) }}
-    {{ pg.kpi('En retard', stats.en_retard, 'var(--bs-danger)' if stats.en_retard else none) }}
-    {{ pg.kpi('Score moyen', (stats.score_moyen ~ ' %') if stats.score_moyen is not none else '—') }}
-  </div>
-
-  {% if gerer %}
-  {% call pg.carte('Actions') %}
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      {% if c.statut == 'active' %}
-      <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm btn-primary" name="action" value="relancer" {{ 'disabled' if stats.reussi == stats.total }}><i class="fas fa-bell me-1"></i>Relancer les personnes qui n'ont pas validé</button></form>
-      <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm btn-outline-secondary" name="action" value="synchroniser"><i class="fas fa-user-plus me-1"></i>Ajouter les nouvelles personnes de la cible</button></form>
-      <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" onsubmit="return confirm('Clore la campagne ? Les personnes qui n’ont pas validé ne pourront plus le faire.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm btn-outline-secondary" name="action" value="clore"><i class="fas fa-lock me-1"></i>Clore</button></form>
-      {% else %}
-      <span class="badge text-bg-secondary">Campagne close</span>
-      <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-sm btn-outline-secondary" name="action" value="rouvrir">Rouvrir</button></form>
-      {% endif %}
-      {% if c.derniere_relance %}<span class="pg-second">Dernière relance : {{ pg.date(c.derniere_relance, True) }}</span>{% endif %}
+{% set th = formation_theme(mod.categorie if mod else 'autre') %}
+{% set jours = ((c.date_limite - today).days) if c.date_limite else none %}
+<div class="container fx" style="max-width: 1180px; --fc: {{ th.couleur }}; --fc2: {{ th.clair }};">
+  <section class="fx-couv fx-hero" style="padding-bottom: 1.6rem;">
+    <div class="fx-hero-grille">
+      <div>
+        <a class="fx-retour" href="{{ url_for('formation_conformite.accueil') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i>Formations à la conformité</a>
+        <div class="d-flex flex-wrap gap-2">
+          <span class="fx-puce"><i class="fas {{ th.icone }}" aria-hidden="true"></i>{{ th.court }}</span>
+          <span class="fx-puce"><i class="fas {{ 'fa-circle-play' if c.statut == 'active' else 'fa-lock' }}" aria-hidden="true"></i>{{ 'Campagne en cours' if c.statut == 'active' else 'Campagne close' }}</span>
+        </div>
+        <h1 class="fx-h1-long">{{ c.titre }}</h1>
+        <p class="fx-sous">{{ mod.titre if mod else '' }}{% if c.date_limite %} — date limite le {{ c.date_limite.strftime('%d/%m/%Y') }}{% if c.statut == 'active' and jours is not none %} ({% if jours < 0 %}dépassée de {{ -jours }} j{% else %}J-{{ jours }}{% endif %}){% endif %}{% endif %}</p>
+        <div class="fm-chiffres">
+          <div><b>{{ stats.total }}</b><span>personnes concernées</span></div>
+          <div><b>{{ stats.reussi ~ ' (' ~ stats.taux ~ ' %)' }}</b><span>validé</span></div>
+          <div><b>{{ stats.en_cours }}</b><span>commencé</span></div>
+          <div><b class="{{ 'alerte' if stats.en_retard }}">{{ stats.en_retard }}</b><span>en retard</span></div>
+          <div><b>{{ (stats.score_moyen ~ ' %') if stats.score_moyen is not none else '—' }}</b><span>score moyen</span></div>
+        </div>
+      </div>
+      {% if mod %}{{ formation_illustration(mod.categorie, 'fx-dessin') }}{% endif %}
     </div>
-    <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" class="row g-2 align-items-end mt-3">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="col-md-5"><div class="form-check"><input class="form-check-input" type="checkbox" id="relances_auto" name="relances_auto" value="1" {{ 'checked' if c.relances_auto is not false }}>
-        <label class="form-check-label" for="relances_auto">Relances automatiques (J-7, veille, J+1, J+7)</label></div></div>
-      <div class="col-md-5"><label class="form-label small mb-1" for="kri_id">Indicateur de risque alimenté chaque jour</label>
-        <select class="form-select form-select-sm" id="kri_id" name="kri_id"><option value="">— Aucun —</option>
-          {% for k in kris %}<option value="{{ k.id }}" {{ 'selected' if c.kri_id == k.id }}>{{ k.nom }}</option>{% endfor %}</select></div>
-      <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100" name="action" value="reglages">Enregistrer</button></div>
-    </form>
-  {% endcall %}
-  {% elif kri %}
-  <p class="pg-second">Indicateur alimenté : {{ kri.nom }}</p>
-  {% endif %}
+  </section>
 
-  {% call pg.carte('Suivi par personne') %}
-    {% if lignes %}
-    <table class="pg-table">
-      <thead><tr><th>Personne</th><th>Statut</th><th class="pg-num">Tentatives</th><th class="pg-num">Meilleur score</th><th>Validé le</th></tr></thead>
-      <tbody>
-      {% for l in lignes %}
-        <tr>
-          <td class="fw-semibold">{{ nom_personne(l.u) if l.u else '—' }}{% if l.u and l.u.fonction %}<div class="pg-second">{{ l.u.fonction }}</div>{% endif %}</td>
-          <td><span class="badge text-bg-{{ BADGE[l.statut] }}">{{ STATUTS[l.statut] }}</span></td>
-          <td class="pg-num">{{ l.a.tentatives or 0 }}</td>
-          <td class="pg-num">{{ (l.a.meilleur_score ~ ' %') if l.a.meilleur_score is not none else '—' }}</td>
-          <td>{{ pg.date(l.a.reussi_le, True) }}{% if l.statut == 'reussi' %} <a class="ms-1" href="{{ url_for('formation_conformite.attestation', aid=l.a.id) }}" aria-label="Attestation de {{ nom_personne(l.u) if l.u else '' }}"><i class="fas fa-file-pdf"></i></a>{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    {% else %}{{ pg.vide('Personne ne correspond à la cible de cette campagne.', 'fa-users') }}{% endif %}
-  {% endcall %}
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <section class="pg-carte" aria-labelledby="t-suivi">
+        <div class="fg-section mb-3"><div><h2 id="t-suivi">Suivi par personne <span class="compte">{{ lignes|length }}</span></h2></div>
+          <a class="fx-btn secondaire petit" href="{{ url_for('formation_conformite.campagne_export', kid=c.id) }}"><i class="fas fa-file-excel" aria-hidden="true"></i>Export Excel</a></div>
+        {% if lignes %}
+        <div class="table-responsive">
+        <table class="fg-personnes">
+          <thead><tr><th>Personne</th><th>Statut</th><th class="fg-num">Tentatives</th><th>Meilleur score</th><th>Validé le</th></tr></thead>
+          <tbody>
+          {% for l in lignes %}
+            {% set nom = nom_personne(l.u) if l.u else '—' %}
+            <tr>
+              <td><div class="fg-qui"><span class="fg-avatar" aria-hidden="true">{{ (nom.split()|map('first')|join)[:2]|upper }}</span>
+                <div class="fw-semibold">{{ nom }}{% if l.u and l.u.fonction %}<small class="fw-normal">{{ l.u.fonction }}</small>{% endif %}</div></div></td>
+              <td><span class="fm-etat {{ ETAT[l.statut] }}">{{ STATUTS[l.statut] }}</span></td>
+              <td class="fg-num">{{ l.a.tentatives or 0 }}</td>
+              <td>{% if l.a.meilleur_score is not none %}<span class="fg-score"><span class="fg-jauge"><span style="width: {{ l.a.meilleur_score }}%;"></span></span>{{ l.a.meilleur_score }} %</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+              <td class="text-nowrap">{{ l.a.reussi_le.strftime('%d/%m/%Y %H:%M') if l.a.reussi_le else '—' }}{% if l.statut == 'reussi' %}
+                <a class="ms-2" href="{{ url_for('formation_conformite.attestation', aid=l.a.id) }}" aria-label="Attestation de {{ nom }}" title="Attestation"><i class="fas fa-file-pdf"></i></a>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% else %}<div class="fm-vide">Personne ne correspond à la cible de cette campagne.</div>{% endif %}
+      </section>
+    </div>
+
+    <div class="col-lg-4">
+      {% if gerer %}
+      <section class="pg-carte" aria-labelledby="t-actions">
+        <h2 class="h6 fw-bold mb-3" id="t-actions">Actions</h2>
+        <div class="d-grid gap-2">
+          {% if c.statut == 'active' %}
+          <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" class="d-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="fx-btn justify-content-center" name="action" value="relancer" {{ 'disabled' if stats.reussi == stats.total }}><i class="fas fa-bell" aria-hidden="true"></i>Relancer les personnes qui n'ont pas validé</button></form>
+          <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" class="d-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="fx-btn secondaire justify-content-center" name="action" value="synchroniser"><i class="fas fa-user-plus" aria-hidden="true"></i>Ajouter les nouvelles personnes de la cible</button></form>
+          <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" class="d-grid" onsubmit="return confirm('Clore la campagne ? Les personnes qui n’ont pas validé ne pourront plus le faire.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="fx-btn secondaire justify-content-center" name="action" value="clore"><i class="fas fa-lock" aria-hidden="true"></i>Clore la campagne</button></form>
+          {% else %}
+          <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}" class="d-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="fx-btn secondaire justify-content-center" name="action" value="rouvrir"><i class="fas fa-lock-open" aria-hidden="true"></i>Rouvrir</button></form>
+          {% endif %}
+        </div>
+        {% if c.derniere_relance %}<p class="small text-secondary mt-3 mb-0"><i class="far fa-clock me-1" aria-hidden="true"></i>Dernière relance : {{ c.derniere_relance.strftime('%d/%m/%Y %H:%M') }}</p>{% endif %}
+      </section>
+      <section class="pg-carte" aria-labelledby="t-reglages">
+        <h2 class="h6 fw-bold mb-3" id="t-reglages">Réglages</h2>
+        <form method="POST" action="{{ url_for('formation_conformite.campagne_action', kid=c.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="relances_auto" name="relances_auto" value="1" {{ 'checked' if c.relances_auto is not false }}>
+            <label class="form-check-label" for="relances_auto">Relances automatiques<br><small class="text-secondary">7 jours avant, la veille, puis 1 et 7 jours après la date limite</small></label></div>
+          <label class="form-label small fw-semibold" for="kri_id">Indicateur de risque alimenté chaque jour</label>
+          <select class="form-select form-select-sm mb-3" id="kri_id" name="kri_id"><option value="">— Aucun —</option>
+            {% for k in kris %}<option value="{{ k.id }}" {{ 'selected' if c.kri_id == k.id }}>{{ k.nom }}</option>{% endfor %}</select>
+          <button class="fx-btn secondaire petit" name="action" value="reglages">Enregistrer</button>
+        </form>
+      </section>
+      {% elif kri %}
+      <section class="pg-carte"><p class="small mb-0"><i class="fas fa-chart-line me-1" aria-hidden="true"></i>Indicateur alimenté : {{ kri.nom }}</p></section>
+      {% endif %}
+      {% if c.message %}
+      <section class="pg-carte"><h2 class="h6 fw-bold mb-2">Message aux participants</h2><p class="small mb-0">{{ c.message }}</p></section>
+      {% endif %}
+    </div>
+  </div>
 </div>
 {% endblock %}

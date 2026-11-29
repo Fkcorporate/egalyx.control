@@ -1,34 +1,53 @@
 {% extends "base.html" %}
-{% import "_macros/page.html" as pg %}
 {% block title %}Bibliothèque Egalyx de formation{% endblock %}
-{% block styles %}{{ pg.styles() }}{% endblock %}
+{% block styles %}{% include "egalyx/_formation_styles.html" %}{% endblock %}
 {% block content %}
-<div class="container" style="max-width: 1150px;">
-  {% call pg.entete('Bibliothèque Egalyx de formation', 'fa-book', 'Modules prêts à l’emploi proposés à tous les clients qui ont l’e-learning. Ils les importent et peuvent les adapter.') %}
-    <a class="btn btn-sm btn-primary" href="{{ url_for('formation_conformite.bib_form') }}"><i class="fas fa-plus me-1"></i>Nouveau module</a>
-  {% endcall %}
+{% set total = groupes|map(attribute=2)|map('length')|sum %}
+<div class="container fx" style="max-width: 1180px;">
+  <section class="fx-couv fg-tete">
+    <div class="fg-tete-haut">
+      <div>
+        <span class="fx-puce"><i class="fas fa-crown" aria-hidden="true"></i>Super admin</span>
+        <h1>Bibliothèque Egalyx de formation</h1>
+        <p class="sous">Modules prêts à l’emploi proposés à tous les clients qui ont l’e-learning. Ils les importent et peuvent les adapter.</p>
+      </div>
+      <div class="fg-actions"><a class="fg-btn-clair" href="{{ url_for('formation_conformite.bib_form') }}"><i class="fas fa-plus" aria-hidden="true"></i>Nouveau module</a></div>
+    </div>
+    <div class="fm-chiffres">
+      <div><b>{{ total }}</b><span>modules</span></div>
+      <div><b>{{ groupes|length }}</b><span>parcours</span></div>
+      <div><b>{{ imports.values()|max if imports else 0 }}</b><span>clients sur le module le plus importé</span></div>
+    </div>
+  </section>
+
   {% for code, titre, lignes in groupes %}
-  {% call pg.carte(titre, lignes|length ~ ' module' ~ ('s' if lignes|length > 1)) %}
+  <section class="fg-parcours" aria-label="{{ titre }}">
+    <div class="fg-parcours-tete"><div><h3>{{ titre }}</h3><p>{{ lignes|length }} module{{ 's' if lignes|length > 1 }}</p></div></div>
     {% if lignes %}
-    <table class="pg-table">
-      <thead><tr><th class="pg-num">Ordre</th><th>Module</th><th>Proposé à</th><th class="pg-num">Questions</th><th class="pg-num">Version</th><th class="pg-num">Clients</th><th>État</th></tr></thead>
-      <tbody>
-      {% for b in lignes %}
-        <tr>
-          <td class="pg-num">{{ b.ordre }}</td>
-          <td class="fw-semibold"><a href="{{ url_for('formation_conformite.bib_form', bid=b.id) }}">{{ b.titre }}</a><div class="pg-second fw-normal">{{ CATEGORIE.get(b.categorie, '') }} — {{ b.duree_minutes }} min</div></td>
-          <td class="pg-second">{{ PROFILS.get(b.profil, b.profil) }}</td>
-          <td class="pg-num">{{ (b.questions or [])|length }}</td>
-          <td class="pg-num">{{ b.version }}</td>
-          <td class="pg-num">{{ imports.get(b.code, 0) }}</td>
-          <td>{% if b.statut == 'publie' %}<span class="badge text-bg-success">Publié</span>{% else %}<span class="badge text-bg-secondary">Brouillon</span>{% endif %}</td>
-        </tr>
+    <div class="fg-mods">
+      {% for b in lignes %}{% set th = formation_theme(b.categorie) %}
+      <article class="fg-mod" style="--fc: {{ th.couleur }}; --fc2: {{ th.clair }};">
+        <div class="fx-couv">
+          <span class="fx-puce"><i class="fas {{ th.icone }}" aria-hidden="true"></i>{{ th.court }}</span>
+          {{ formation_illustration(b.categorie) }}
+        </div>
+        <div class="fg-mod-corps">
+          <div class="d-flex gap-1 flex-wrap"><span class="fg-etat {{ 'publie' if b.statut == 'publie' else 'brouillon' }}">{{ 'Publié' if b.statut == 'publie' else 'Brouillon' }}</span>
+            <span class="fg-etat close">n° {{ b.ordre }} · {{ PROFILS.get(b.profil, b.profil) }}</span>
+            {% for sc in secteurs_du_module(b)|sort %}<span class="fg-sect-puce"><i class="fas {{ SECTEURS[sc].icone }}" aria-hidden="true"></i>{{ SECTEURS[sc].libelle }}</span>{% endfor %}</div>
+          <h3><a href="{{ url_for('formation_conformite.bib_form', bid=b.id) }}">{{ b.titre }}</a></h3>
+          <div class="fm-infos"><span><i class="far fa-clock" aria-hidden="true"></i>{{ b.duree_minutes }} min</span>
+            <span><i class="fas fa-list-check" aria-hidden="true"></i>{{ (b.questions or [])|length }} questions</span>
+            <span><i class="fas fa-code-branch" aria-hidden="true"></i>version {{ b.version }}</span>
+            <span><i class="fas fa-building" aria-hidden="true"></i>{{ imports.get(b.code, 0) }} client{{ 's' if imports.get(b.code, 0) > 1 }}</span></div>
+          <div class="fg-mod-pied"><a class="fg-lien" href="{{ url_for('formation_conformite.bib_form', bid=b.id) }}">Modifier</a></div>
+        </div>
+      </article>
       {% endfor %}
-      </tbody>
-    </table>
-    {% else %}{{ pg.vide('Aucun module dans ce parcours.', 'fa-book') }}{% endif %}
-  {% endcall %}
+    </div>
+    {% else %}<div class="fm-vide">Aucun module dans ce parcours.</div>{% endif %}
+  </section>
   {% endfor %}
-  <p class="pg-second">« Clients » : nombre d’organisations qui ont importé le module. Modifier un module publié crée une nouvelle version ; chaque client choisit de la reprendre.</p>
+  <p class="small text-secondary mt-3">Les modules marqués d’un secteur sont proposés en premier aux organisations de ce secteur (choisi dans les réglages de l’organisation ou par le client) ; les autres les voient dans « Formations des autres secteurs ». « Clients » : nombre d’organisations qui ont importé le module. Modifier un module publié crée une nouvelle version ; chaque client choisit de la reprendre.</p>
 </div>
 {% endblock %}

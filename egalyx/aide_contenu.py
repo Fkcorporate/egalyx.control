@@ -822,6 +822,10 @@ ARTICLES = [
              '**Bibliothèque Egalyx** : des modules prêts à l’emploi (parcours contrôle interne en 7 modules, parcours conformité : '
              'LCB-FT UEMOA ou France, anticorruption, données personnelles, cybersécurité, éthique). **Importer** en fait une copie '
              'modifiable ; quand Egalyx publie une nouvelle version, le module affiche « Nouvelle version disponible ».',
+             '**Parcours métier par secteur** : choisissez votre **secteur d’activité** en haut de la bibliothèque (banque et microfinance, '
+             'assurance, mines et énergie, secteur public, industrie et commerce, télécoms, santé, ONG, autre activité). Les formations '
+             'métier de ce secteur sont proposées en premier ; celles des autres secteurs restent disponibles. Le socle commun '
+             '(contrôle interne, conformité) concerne tout le monde.',
              '**Lancer le parcours** crée une campagne par module, en une fois, pour les mêmes personnes et la même date limite.',
              '**Attestation PDF** nominative pour chaque formation validée (Mes formations, ou icône PDF dans le suivi).',
              'Côté participant, chaque chapitre s’affiche comme une page, avec la progression à gauche ; le quiz se passe une question '

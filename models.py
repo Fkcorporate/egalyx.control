@@ -21076,8 +21076,18 @@ class ProcessusMetier(db.Model):
         return self.nom
     
     @property
+    def risques_du_processus(self):
+        """Risques de la cartographie rattachés à ce processus : par le lien direct (processus_metier_associe_id) ou,
+        à défaut, désignés par le nom du processus (champ « processus concerné »). Renvoie une requête (filter_by, all, count)."""
+        conditions = [Risque.processus_metier_associe_id == self.id]
+        if self.nom:
+            conditions.append(db.and_(Risque.processus_metier_associe_id.is_(None),
+                                      db.func.lower(db.func.trim(Risque.processus_concerne)) == self.nom.strip().lower()))
+        return Risque.query.filter(Risque.client_id == self.client_id, db.or_(*conditions))
+
+    @property
     def nb_risques(self):
-        return self.risques_du_processus.filter_by(is_archived=False).count() if hasattr(self, 'risques_du_processus') else 0
+        return self.risques_du_processus.filter_by(is_archived=False).count()
     
     @property
     def nb_elements_logigramme(self):
@@ -22004,6 +22014,7 @@ class ModuleBibliothequeFormation(db.Model):
     parcours = db.Column(db.String(40))
     ordre = db.Column(db.Integer, default=1)
     profil = db.Column(db.String(20), default='tous')            # tous | uemoa | france
+    secteurs = db.Column(db.String(200), default='tous')         # tous, ou codes de SECTEURS séparés par des virgules
     version = db.Column(db.Integer, default=1)
     statut = db.Column(db.String(20), default='publie')          # brouillon | publie
     updated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)

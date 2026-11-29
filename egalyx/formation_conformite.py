@@ -33,7 +33,8 @@ PERM_VOIR = 'can_view_formation_conformite'
 MAX_QUESTIONS, MAX_CHOIX = 50, 8
 CATEGORIES = [('lcb_ft', 'Lutte contre le blanchiment (LCB-FT)'), ('anticorruption', 'Anticorruption'),
               ('donnees', 'Protection des données (RGPD)'), ('cyber', 'Cybersécurité'), ('ethique', 'Éthique et alerte'),
-              ('controle_interne', 'Contrôle interne'), ('autre', 'Autre')]
+              ('controle_interne', 'Contrôle interne'), ('fraude', 'Prévention de la fraude'),
+              ('hse', 'Santé, sécurité et environnement'), ('metier', 'Règles du métier'), ('autre', 'Autre')]
 CATEGORIE = dict(CATEGORIES)
 STATUTS = {'a_faire': 'À faire', 'en_cours': 'Commencé', 'reussi': 'Validé', 'en_retard': 'En retard'}
 
@@ -577,7 +578,8 @@ def campagne(kid):
     kris = m.KRI.query.filter_by(client_id=cid).order_by(m.KRI.nom).all() if hasattr(m, 'KRI') else []
     kri = next((k for k in kris if k.id == c.kri_id), None)
     return render_template('egalyx/formation_campagne.html', c=c, mod=mod, lignes=lignes, stats=chiffres(c, aff),
-                           STATUTS=STATUTS, gerer=peut_gerer(cid=cid), nom_personne=nom_personne, kris=kris, kri=kri)
+                           STATUTS=STATUTS, gerer=peut_gerer(cid=cid), nom_personne=nom_personne, kris=kris, kri=kri,
+                           today=date.today(), CATEGORIE=CATEGORIE)
 
 
 @bp.route('/campagne/<int:kid>/action', methods=['POST'])

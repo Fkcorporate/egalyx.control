@@ -12,6 +12,9 @@ THEMES = {
     'donnees':          ('#4338CA', '#A5B4FC', 'fa-user-shield'),
     'cyber':            ('#6D28D9', '#C4B5FD', 'fa-shield-halved'),
     'ethique':          ('#BE185D', '#F9A8D4', 'fa-scale-balanced'),
+    'fraude':           ('#B91C1C', '#FCA5A5', 'fa-user-secret'),
+    'hse':              ('#15803D', '#86EFAC', 'fa-helmet-safety'),
+    'metier':           ('#0369A1', '#7DD3FC', 'fa-briefcase'),
     'autre':            ('#334155', '#94A3B8', 'fa-book-open'),
 }
 
@@ -82,6 +85,36 @@ _DESSINS = {
           fill="#fff" fill-opacity=".2"/>
     <path d="M318 55 h26" opacity=".8"/>
   </g>''',
+    'fraude': '''
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="70" y="78" width="140" height="96" rx="10" fill="#fff" fill-opacity=".14"/>
+    <path d="M70 88 L140 134 L210 88"/>
+    <path d="M104 156 h40 M104 144 h24" opacity=".6"/>
+    <path d="M262 30 V112 a22 22 0 1 1 -22 22" stroke-width="5"/>
+    <path d="M240 134 l-9 -11" stroke-width="5"/>
+    <path d="M318 132 L352 192 H284 Z" fill="#fff" fill-opacity=".22" stroke-width="4"/>
+    <path d="M318 152 v18" stroke-width="5"/>
+    <circle cx="318" cy="180" r="3" fill="#fff"/>
+  </g>''',
+    'hse': '''
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 156 a62 62 0 0 1 124 0" fill="#fff" fill-opacity=".18" stroke-width="4"/>
+    <path d="M70 156 h152 a6 6 0 0 1 0 12 h-152 a6 6 0 0 1 0 -12 z" fill="#fff" fill-opacity=".26"/>
+    <path d="M146 94 v-14 M128 102 v-12 M164 102 v-12" opacity=".7"/>
+    <path d="M296 56 L360 176 H232 Z" fill="#fff" fill-opacity=".16" stroke-width="4"/>
+    <path d="M296 100 v40" stroke-width="6"/>
+    <circle cx="296" cy="156" r="4" fill="#fff"/>
+  </g>''',
+    'metier': '''
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="66" y="92" width="150" height="100" rx="12" fill="#fff" fill-opacity=".16"/>
+    <path d="M114 92 v-16 a8 8 0 0 1 8 -8 h38 a8 8 0 0 1 8 8 v16"/>
+    <path d="M66 132 h150" opacity=".6"/>
+    <rect x="128" y="124" width="26" height="16" rx="4" fill="#fff" fill-opacity=".35"/>
+    <rect x="250" y="52" width="94" height="136" rx="10" fill="#fff" fill-opacity=".2"/>
+    <path d="M266 84 l7 7 l13 -14 M266 120 l7 7 l13 -14 M266 156 l7 7 l13 -14" stroke-width="4"/>
+    <path d="M298 86 h32 M298 122 h32 M298 158 h24" opacity=".7"/>
+  </g>''',
     'autre': '''
   <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
     <path d="M200 70 C 170 56, 128 56, 100 66 V184 C 128 174, 170 174, 200 188 Z" fill="#fff" fill-opacity=".14"/>
@@ -91,9 +124,15 @@ _DESSINS = {
 }
 
 
+COURTS = {'controle_interne': 'Contrôle interne', 'lcb_ft': 'LCB-FT', 'anticorruption': 'Anticorruption', 'donnees': 'Données personnelles',
+          'cyber': 'Cybersécurité', 'ethique': 'Éthique', 'fraude': 'Fraude', 'hse': 'Santé et sécurité', 'metier': 'Métier',
+          'autre': 'Formation'}
+
+
 def theme(categorie):
-    c = THEMES.get(categorie) or THEMES['autre']
-    return {'couleur': c[0], 'clair': c[1], 'icone': c[2], 'code': categorie if categorie in THEMES else 'autre'}
+    code = categorie if categorie in THEMES else 'autre'
+    c = THEMES[code]
+    return {'couleur': c[0], 'clair': c[1], 'icone': c[2], 'code': code, 'court': COURTS[code]}
 
 
 def illustration(categorie, classe=''):

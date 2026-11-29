@@ -1,131 +1,165 @@
 {% extends "base.html" %}
-{% import "_macros/page.html" as pg %}
 {% block title %}Formations à la conformité{% endblock %}
-{% block styles %}{{ pg.styles() }}<style>
-  .fc-badge-pub { font-size: .72rem; }
-  .fc-vignette { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #fff; font-size: .8rem; margin-right: .6rem;
-    vertical-align: middle; flex: none; background: linear-gradient(135deg, var(--fc), color-mix(in srgb, var(--fc) 65%, #020617)); }
-  .fc-titre { display: flex; align-items: flex-start; }
-  .fb-parcours + .fb-parcours { margin-top: 1.6rem; padding-top: 1.2rem; border-top: 1px solid var(--bs-border-color); }
-  .fb-parcours form { display: inline; }
-</style>{% endblock %}
+{% block styles %}{% include "egalyx/_formation_styles.html" %}{% endblock %}
+{% macro carte_module(titre, categorie, resume, duree, nbq, etat, etat_lib, lien=none, secteurs=none, SECT=none) %}
+  {% set th = formation_theme(categorie) %}
+  <article class="fg-mod" style="--fc: {{ th.couleur }}; --fc2: {{ th.clair }};">
+    <div class="fx-couv">
+      <span class="fx-puce"><i class="fas {{ th.icone }}" aria-hidden="true"></i>{{ th.court }}</span>
+      {{ formation_illustration(categorie) }}
+    </div>
+    <div class="fg-mod-corps">
+      {% if etat or secteurs %}<div class="d-flex gap-1 flex-wrap">{% if etat %}<span class="fg-etat {{ etat }}">{{ etat_lib }}</span>{% endif %}
+        {% for sc in secteurs or [] %}<span class="fg-sect-puce"><i class="fas {{ SECT[sc].icone }}" aria-hidden="true"></i>{{ SECT[sc].libelle }}</span>{% endfor %}</div>{% endif %}
+      <h3>{% if lien %}<a href="{{ lien }}">{{ titre }}</a>{% else %}{{ titre }}{% endif %}</h3>
+      {% if resume %}<p class="resume">{{ resume }}</p>{% endif %}
+      <div class="fm-infos"><span><i class="far fa-clock" aria-hidden="true"></i>{{ duree or '—' }} min</span>
+        <span><i class="fas fa-list-check" aria-hidden="true"></i>{{ nbq }} question{{ 's' if nbq > 1 }}</span></div>
+      <div class="fg-mod-pied">{{ caller() }}</div>
+    </div>
+  </article>
+{% endmacro %}
 {% block content %}
-<div class="container" style="max-width: 1150px;">
-  {% call pg.entete('Formations à la conformité', 'fa-graduation-cap', 'Modules à suivre en ligne, quiz, campagnes et preuves de formation') %}
-    {% if formation_bib_admin_visible is defined and formation_bib_admin_visible() %}
-    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('formation_conformite.bib_admin') }}"><i class="fas fa-book me-1"></i>Gérer la bibliothèque Egalyx</a>
-    {% endif %}
-    {% if gerer %}
-    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('formation_conformite.module_form') }}"><i class="fas fa-plus me-1"></i>Nouveau module</a>
-    <a class="btn btn-sm btn-primary" href="{{ url_for('formation_conformite.campagne_form') }}"><i class="fas fa-paper-plane me-1"></i>Lancer une campagne</a>
-    {% endif %}
-  {% endcall %}
+<div class="container fx" style="max-width: 1180px;">
+  <section class="fx-couv fg-tete">
+    <div class="fg-tete-haut">
+      <div>
+        <span class="fx-puce"><i class="fas fa-graduation-cap" aria-hidden="true"></i>Conformité</span>
+        <h1>Formations à la conformité</h1>
+        <p class="sous">Modules à suivre en ligne, quiz, campagnes et preuves de formation.</p>
+      </div>
+      <div class="fg-actions">
+        {% if formation_bib_admin_visible is defined and formation_bib_admin_visible() %}
+        <a class="fg-btn-verre" href="{{ url_for('formation_conformite.bib_admin') }}"><i class="fas fa-book" aria-hidden="true"></i>Gérer la bibliothèque Egalyx</a>
+        {% endif %}
+        {% if gerer %}
+        <a class="fg-btn-verre" href="{{ url_for('formation_conformite.module_form') }}"><i class="fas fa-plus" aria-hidden="true"></i>Nouveau module</a>
+        <a class="fg-btn-clair" href="{{ url_for('formation_conformite.campagne_form') }}"><i class="fas fa-paper-plane" aria-hidden="true"></i>Lancer une campagne</a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="fm-chiffres">
+      <div><b>{{ kpi.actives }}</b><span>campagne{{ 's' if kpi.actives > 1 }} en cours</span></div>
+      <div><b>{{ (kpi.taux ~ ' %') if kpi.taux is not none else '—' }}</b><span>taux de réalisation</span></div>
+      <div><b class="{{ 'alerte' if kpi.retard }}">{{ kpi.retard }}</b><span>personne{{ 's' if kpi.retard > 1 }} en retard</span></div>
+      <div><b>{{ kpi.publies }}</b><span>module{{ 's' if kpi.publies > 1 }} publié{{ 's' if kpi.publies > 1 }}</span></div>
+    </div>
+  </section>
 
-  <div class="pg-kpis">
-    {{ pg.kpi('Modules publiés', kpi.publies) }}
-    {{ pg.kpi('Campagnes en cours', kpi.actives) }}
-    {{ pg.kpi('Taux de réalisation', (kpi.taux ~ ' %') if kpi.taux is not none else '—') }}
-    {{ pg.kpi('Personnes en retard', kpi.retard, 'var(--bs-danger)' if kpi.retard else none) }}
-  </div>
-
-  {% call pg.carte('Campagnes', 'Une campagne = un module, des personnes concernées et une date limite') %}
+  <section class="fg-bloc" aria-labelledby="t-campagnes">
+    <div class="fg-section"><div><h2 id="t-campagnes">Campagnes <span class="compte">{{ campagnes|length }}</span></h2>
+      <p>Une campagne = un module, des personnes concernées et une date limite.</p></div></div>
     {% if campagnes %}
-    <table class="pg-table">
-      <thead><tr><th>Campagne</th><th>Module</th><th>Date limite</th><th>Réalisation</th><th class="pg-num">En retard</th><th>État</th></tr></thead>
-      <tbody>
-      {% for c in campagnes %}{% set s = stats[c.id] %}
-        <tr>
-          <td class="fw-semibold"><a href="{{ url_for('formation_conformite.campagne', kid=c.id) }}">{{ c.titre }}</a></td>
-          <td class="pg-second">{{ par_module[c.module_id].titre if c.module_id in par_module else '—' }}</td>
-          <td>{{ pg.date(c.date_limite) }}</td>
-          <td>{{ pg.barre(s.taux) }} <span class="pg-second">{{ s.reussi }}/{{ s.total }}</span></td>
-          <td class="pg-num">{% if s.en_retard %}<span class="text-danger-emphasis fw-semibold">{{ s.en_retard }}</span>{% else %}0{% endif %}</td>
-          <td>{% if c.statut == 'active' %}<span class="badge text-bg-primary">En cours</span>{% else %}<span class="badge text-bg-secondary">Close</span>{% endif %}</td>
-        </tr>
+    <div class="fg-camps">
+      {% for c in campagnes %}{% set s = stats[c.id] %}{% set mod = par_module.get(c.module_id) %}{% set th = formation_theme(mod.categorie if mod else 'autre') %}
+      <a class="fg-camp" href="{{ url_for('formation_conformite.campagne', kid=c.id) }}" style="--fc: {{ th.couleur }}; --fc2: {{ th.clair }};">
+        <span class="fg-pastille" aria-hidden="true"><i class="fas {{ th.icone }}"></i></span>
+        <div style="min-width: 0;"><h3>{{ c.titre }}</h3><div class="mod">{{ mod.titre if mod else '—' }}</div></div>
+        <div class="fg-prog">
+          <div class="fg-prog-haut"><span>{{ s.reussi }}/{{ s.total }} validé{{ 's' if s.reussi > 1 }}</span><b>{{ s.taux }} %</b></div>
+          <div class="fg-jauge" role="img" aria-label="{{ s.taux }} % de réalisation"><span style="width: {{ s.taux }}%;"></span></div>
+        </div>
+        <div class="fg-droite">
+          {% if c.statut == 'active' %}<span class="fg-etat encours">En cours</span>{% else %}<span class="fg-etat close">Close</span>{% endif %}
+          {% if s.en_retard %}<span class="fg-etat retard">{{ s.en_retard }} en retard</span>{% endif %}
+          <span><i class="far fa-calendar me-1" aria-hidden="true"></i>{{ c.date_limite.strftime('%d/%m/%Y') if c.date_limite else 'Sans date limite' }}</span>
+        </div>
+      </a>
       {% endfor %}
-      </tbody>
-    </table>
+    </div>
     {% else %}
-      {{ pg.vide('Aucune campagne pour l’instant. Publiez un module, puis lancez une campagne.' if gerer else 'Aucune campagne pour l’instant.', 'fa-paper-plane') }}
+    <div class="fm-vide"><p class="mb-2">Aucune campagne pour l’instant.</p>
+      {% if gerer %}<p class="mb-0 small">Importez un parcours de la bibliothèque ci-dessous, puis lancez-le en une fois.</p>{% endif %}</div>
     {% endif %}
-  {% endcall %}
+  </section>
 
   {% if bib and bib.parcours %}
-  <div id="bibliotheque"></div>
-  {% call pg.carte('Bibliothèque Egalyx', 'Modules prêts à l’emploi, rédigés par Egalyx — version proposée : ' ~ bib.profil_libelle) %}
+  <section class="fg-bloc" id="bibliotheque" aria-labelledby="t-bib">
+    <div class="fg-section"><div><h2 id="t-bib">Bibliothèque Egalyx</h2>
+      <p>Modules prêts à l’emploi, rédigés par Egalyx — version proposée : {{ bib.profil_libelle }}{% if bib.secteur %}, secteur {{ bib.secteur_libelle|lower }}{% endif %}. Importez-les, puis adaptez-les si besoin.</p></div></div>
+    <form class="fg-sectbar" method="POST" action="{{ url_for('formation_conformite.choisir_secteur') }}" aria-labelledby="t-sect">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fg-sectbar-tete">
+        <h3 id="t-sect">Votre secteur d’activité</h3>
+        <p>{% if bib.secteur %}Les formations métier de ce secteur sont proposées en premier. Les autres restent disponibles plus bas.{% else %}Choisissez-le pour voir en premier les formations métier qui vous concernent.{% endif %}</p>
+      </div>
+      <div class="fg-sect-choix" role="group" aria-label="Secteur d’activité">
+        {% for code, sct in bib.SECTEURS.items() %}
+        <button class="fg-sect {{ 'actif' if code == bib.secteur }}" name="secteur" value="{{ code }}" {{ 'aria-pressed=true' if code == bib.secteur else 'aria-pressed=false' }} title="{{ sct.exemples }}">
+          <i class="fas {{ sct.icone }}" aria-hidden="true"></i><span>{{ sct.libelle }}</span></button>
+        {% endfor %}
+      </div>
+    </form>
     {% for p in bib.parcours %}
-    <div class="fb-parcours">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-        <div><h3 class="h6 fw-bold mb-1">{{ p.titre }}</h3><div class="pg-second">{{ p.description }}</div></div>
-        <div class="d-flex gap-2">
+    <div class="fg-parcours">
+      <div class="fg-parcours-tete">
+        <div><h3>{{ p.titre }}</h3><p>{{ p.description }} — {{ p.lignes|length }} module{{ 's' if p.lignes|length > 1 }}{% if p.code == 'metier' and bib.secteur %} pour votre secteur{% endif %}</p></div>
+        {% if p.lignes %}<div class="fg-actions">
           {% if p.a_importer %}
           <form method="POST" action="{{ url_for('formation_conformite.bib_importer_parcours', code=p.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn btn-sm btn-outline-primary"><i class="fas fa-download me-1"></i>Importer le parcours ({{ p.a_importer }})</button></form>
+            <button class="fx-btn secondaire petit"><i class="fas fa-download" aria-hidden="true"></i>Importer le parcours ({{ p.a_importer }})</button></form>
           {% endif %}
-          <a class="btn btn-sm btn-primary" href="{{ url_for('formation_conformite.campagne_form', parcours=p.code) }}"><i class="fas fa-paper-plane me-1"></i>Lancer le parcours</a>
-        </div>
+          <a class="fx-btn petit" href="{{ url_for('formation_conformite.campagne_form', parcours=p.code) }}"><i class="fas fa-paper-plane" aria-hidden="true"></i>Lancer le parcours</a>
+        </div>{% endif %}
       </div>
-      <table class="pg-table">
-        <thead><tr><th>Module</th><th class="pg-num">Durée</th><th class="pg-num">Questions</th><th>Dans votre espace</th><th></th></tr></thead>
-        <tbody>
+      {% if not p.lignes %}
+      <div class="fm-vide">{% if p.code == 'metier' and not bib.secteur %}Choisissez votre secteur d’activité ci-dessus : les formations métier qui vous concernent apparaîtront ici.{% else %}Pas encore de formation métier pour ce secteur. Les modules des autres secteurs sont disponibles ci-dessous.{% endif %}</div>
+      {% endif %}
+      <div class="fg-mods">
         {% for l in p.lignes %}
-          <tr>
-            {% set th = formation_theme(l.b.categorie) %}
-            <td class="fw-semibold"><div class="fc-titre"><span class="fc-vignette" style="--fc: {{ th.couleur }};" aria-hidden="true"><i class="fas {{ th.icone }}"></i></span>
-              <div>{{ l.b.titre }}<div class="pg-second fw-normal">{{ l.b.resume }}</div></div></div></td>
-            <td class="pg-num">{{ l.b.duree_minutes }} min</td>
-            <td class="pg-num">{{ (l.b.questions or [])|length }}</td>
-            <td>{% if l.etat == 'absent' %}<span class="pg-second">Pas encore importé</span>
-              {% elif l.etat == 'maj' %}<a class="badge text-bg-warning text-decoration-none" href="{{ url_for('formation_conformite.module_form', mid=l.mod.id) }}">Nouvelle version disponible</a>
-              {% else %}<a href="{{ url_for('formation_conformite.module_form', mid=l.mod.id) }}"><span class="badge text-bg-success">Importé</span></a>{% endif %}</td>
-            <td class="text-nowrap">{% if l.etat == 'absent' %}
+          {% set etat, lib = ('', '') if l.etat == 'absent' else (('maj', 'Nouvelle version disponible') if l.etat == 'maj' else ('publie', 'Importé')) %}
+          {% call carte_module(l.b.titre, l.b.categorie, l.b.resume, l.b.duree_minutes, (l.b.questions or [])|length, etat, lib,
+                               url_for('formation_conformite.module_form', mid=l.mod.id) if l.mod else none, l.secteurs, bib.SECTEURS) %}
+            {% if l.etat == 'absent' %}
+              <span class="small text-secondary">Pas encore importé</span>
               <form method="POST" action="{{ url_for('formation_conformite.bib_importer', code=l.b.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-sm btn-outline-primary">Importer</button></form>{% endif %}</td>
-          </tr>
+                <button class="fx-btn petit" style="--fc: {{ formation_theme(l.b.categorie).couleur }};"><i class="fas fa-download" aria-hidden="true"></i>Importer</button></form>
+            {% elif l.etat == 'maj' %}
+              <a class="fg-lien" href="{{ url_for('formation_conformite.module_form', mid=l.mod.id) }}">Voir la nouvelle version</a>
+            {% else %}
+              <a class="fg-lien" href="{{ url_for('formation_conformite.module_apercu', mid=l.mod.id) }}">Aperçu</a>
+              <a class="fg-lien" href="{{ url_for('formation_conformite.campagne_form', module_id=l.mod.id) }}">Lancer</a>
+            {% endif %}
+          {% endcall %}
         {% endfor %}
-        </tbody>
-      </table>
+      </div>
       {% if p.autres %}
-      <details class="mt-2"><summary class="pg-second">Autres versions ({{ p.autres|length }}) : pour un autre pays ou référentiel</summary>
-        <table class="pg-table mt-2"><tbody>
+      <details {{ 'open' if not p.lignes }}><summary>{% if p.code == 'metier' %}Formations des autres secteurs ({{ p.autres|length }}){% else %}Autres versions ({{ p.autres|length }}) : pour un autre pays, référentiel ou secteur{% endif %}</summary>
+        <div class="fg-mods mt-3">
         {% for l in p.autres %}
-          <tr><td>{{ l.b.titre }}</td><td>{% if l.etat == 'absent' %}
+          {% call carte_module(l.b.titre, l.b.categorie, l.b.resume, l.b.duree_minutes, (l.b.questions or [])|length, '' if l.etat == 'absent' else 'publie', 'Importé', none, l.secteurs, bib.SECTEURS) %}
+            {% if l.etat == 'absent' %}
             <form method="POST" action="{{ url_for('formation_conformite.bib_importer', code=l.b.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="btn btn-sm btn-outline-secondary">Importer</button></form>{% else %}<span class="badge text-bg-success">Importé</span>{% endif %}</td></tr>
+              <button class="fx-btn secondaire petit">Importer</button></form>
+            {% endif %}
+          {% endcall %}
         {% endfor %}
-        </tbody></table>
+        </div>
       </details>
       {% endif %}
     </div>
     {% endfor %}
-  {% endcall %}
+  </section>
   {% endif %}
 
-  {% call pg.carte('Vos modules', 'Les modules de votre organisation : importés de la bibliothèque ou créés par vous') %}
+  <section class="fg-bloc" aria-labelledby="t-modules">
+    <div class="fg-section"><div><h2 id="t-modules">Vos modules <span class="compte">{{ modules|length }}</span></h2>
+      <p>Les modules de votre organisation : importés de la bibliothèque ou créés par vous.</p></div>
+      {% if gerer %}<a class="fx-btn secondaire petit" href="{{ url_for('formation_conformite.module_form') }}"><i class="fas fa-plus" aria-hidden="true"></i>Créer un module</a>{% endif %}</div>
     {% if modules %}
-    <table class="pg-table">
-      <thead><tr><th>Module</th><th>Thème</th><th class="pg-num">Durée</th><th class="pg-num">Questions</th><th class="pg-num">Score minimum</th><th>État</th><th></th></tr></thead>
-      <tbody>
+    <div class="fg-mods">
       {% for mod in modules %}
-        <tr>
-          {% set th = formation_theme(mod.categorie) %}
-          <td class="fw-semibold"><div class="fc-titre"><span class="fc-vignette" style="--fc: {{ th.couleur }};" aria-hidden="true"><i class="fas {{ th.icone }}"></i></span>
-            <div>{% if gerer %}<a href="{{ url_for('formation_conformite.module_form', mid=mod.id) }}">{{ mod.titre }}</a>{% else %}{{ mod.titre }}{% endif %}
-            {% if mod.version and mod.version > 1 %}<span class="pg-second">version {{ mod.version }}</span>{% endif %}</div></div></td>
-          <td class="pg-second">{{ CATEGORIE.get(mod.categorie, '—') }}</td>
-          <td class="pg-num">{{ mod.duree_minutes or '—' }} min</td>
-          <td class="pg-num">{{ (mod.questions or [])|length }}</td>
-          <td class="pg-num">{{ mod.score_min }} %</td>
-          <td>{% if mod.statut == 'publie' %}<span class="badge text-bg-success fc-badge-pub">Publié</span>{% elif mod.statut == 'archive' %}<span class="badge text-bg-dark">Archivé</span>{% else %}<span class="badge text-bg-secondary">Brouillon</span>{% endif %}</td>
-          <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('formation_conformite.module_apercu', mid=mod.id) }}">Aperçu</a>
-            {% if gerer and mod.statut == 'publie' %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('formation_conformite.campagne_form', module_id=mod.id) }}">Lancer</a>{% endif %}</td>
-        </tr>
+        {% set lib = {'publie': 'Publié', 'archive': 'Archivé'}.get(mod.statut, 'Brouillon') %}
+        {% call carte_module(mod.titre, mod.categorie, mod.resume, mod.duree_minutes, (mod.questions or [])|length, mod.statut or 'brouillon',
+                             lib ~ (' · v' ~ mod.version if mod.version and mod.version > 1 else ''), url_for('formation_conformite.module_form', mid=mod.id) if gerer else none) %}
+          <a class="fg-lien" href="{{ url_for('formation_conformite.module_apercu', mid=mod.id) }}">Aperçu</a>
+          {% if gerer and mod.statut == 'publie' %}<a class="fx-btn petit" href="{{ url_for('formation_conformite.campagne_form', module_id=mod.id) }}"><i class="fas fa-paper-plane" aria-hidden="true"></i>Lancer</a>{% endif %}
+        {% endcall %}
       {% endfor %}
-      </tbody>
-    </table>
+    </div>
     {% else %}
-      {{ pg.vide('Aucun module pour l’instant.' ~ (' Créez votre premier module : contenu, puis quiz.' if gerer else ''), 'fa-book-open') }}
+    <div class="fm-vide">Aucun module pour l’instant.{{ ' Importez-en depuis la bibliothèque ou créez le vôtre.' if gerer else '' }}</div>
     {% endif %}
-  {% endcall %}
+  </section>
 </div>
 {% endblock %}

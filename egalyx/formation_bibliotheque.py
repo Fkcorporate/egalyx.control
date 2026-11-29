@@ -9,12 +9,15 @@ Mise en forme : « > À retenir : … » (ou Attention, Exemple, Bon à savoir, 
 « ![légende](https://…) » = image.
 
 profil : 'tous', 'uemoa' (Côte d'Ivoire / UEMOA) ou 'france' — sert à proposer en premier la bonne version au client.
+secteurs : 'tous' ou codes de profil_reglementaire.SECTEURS séparés par des virgules (parcours métier, dans
+formation_bibliotheque_metiers.py) — le client voit d'abord les modules de son secteur.
 Mise en forme du contenu : « ## » chapitre, « - » liste, « 1. » liste numérotée, **gras**.
 """
 
 PARCOURS = {
     'controle_interne': ('Parcours contrôle interne', 'Des bases du contrôle interne aux plans d’action, avec la mise en pratique dans Egalyx'),
     'conformite': ('Parcours conformité', 'Les formations réglementaires et de sensibilisation à suivre par le personnel'),
+    'metier': ('Parcours métier', 'Les risques propres à votre secteur d’activité : fraude, sécurité, règles du métier'),
 }
 
 
@@ -571,9 +574,17 @@ Décrivez des **faits précis** (quoi, quand, où, qui), joignez les éléments 
          ]),
 ]
 
+from egalyx.formation_bibliotheque_metiers import MODULES_METIERS  # noqa: E402
+from egalyx.profil_reglementaire import SECTEURS  # noqa: E402
+
+MODULES += MODULES_METIERS
+for _m in MODULES:
+    _m.setdefault('secteurs', 'tous')
+
 CODES = {m['code'] for m in MODULES}
 assert len(CODES) == len(MODULES)
 for _m in MODULES:
     assert _m['parcours'] in PARCOURS and _m['profil'] in ('tous', 'uemoa', 'france'), _m['code']
+    assert _m['secteurs'] == 'tous' or all(x in SECTEURS for x in _m['secteurs'].split(',')), _m['code']
     for _x in _m['questions']:
         assert _x['bonnes'] and all(0 <= b < len(_x['choix']) for b in _x['bonnes']), (_m['code'], _x['texte'])

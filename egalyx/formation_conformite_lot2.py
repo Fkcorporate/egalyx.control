@@ -58,11 +58,14 @@ def amorcer(app):
                         b.titre, b.resume, b.contenu, b.questions = x['titre'], x['resume'], x['contenu'], x['questions']
                         b.version = (b.version or 1) + 1
                         ajouts += 1
+                    if b.updated_by is None and (b.secteurs or 'tous') != x['secteurs']:
+                        b.secteurs = x['secteurs']      # classement seul : pas de nouvelle version pour les clients
+                        ajouts += 1
                     continue
                 m.db.session.add(m.ModuleBibliothequeFormation(
                     code=x['code'], titre=x['titre'], resume=x['resume'], contenu=x['contenu'], categorie=x['categorie'],
                     duree_minutes=x['duree_minutes'], score_min=x.get('score_min', 80), questions=x['questions'],
-                    parcours=x['parcours'], ordre=x['ordre'], profil=x['profil'], version=1, statut='publie'))
+                    parcours=x['parcours'], ordre=x['ordre'], profil=x['profil'], secteurs=x['secteurs'], version=1, statut='publie'))
                 ajouts += 1
             if ajouts:
                 m.db.session.commit()
@@ -82,10 +85,32 @@ def _profil_client(cid):
         return 'uemoa'
 
 
+def _secteur_client(cid):
+    try:
+        from egalyx import profil_reglementaire
+        return profil_reglementaire.code_secteur(cid)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def secteurs_du_module(b):
+    """Codes de secteur d'un module de la bibliothèque (ensemble vide = tous les secteurs)."""
+    brut = (getattr(b, 'secteurs', None) or 'tous').strip()
+    return set() if brut == 'tous' else {x.strip() for x in brut.split(',') if x.strip()}
+
+
+def pour_le_client(b, profil, secteur):
+    """Le module est-il proposé en premier à ce client ? Bon pays (profil) et bon secteur. Sans secteur choisi, les modules
+    réservés à un secteur passent dans « autres »."""
+    secs = secteurs_du_module(b)
+    return b.profil in ('tous', profil) and (not secs or secteur in secs)
+
+
 def vue_client(cid):
     """Bibliothèque vue par un client : parcours, modules publiés, état d'import (absent / à jour / nouvelle version)."""
     m = _m()
     profil = _profil_client(cid)
+    secteur = _secteur_client(cid)
     biblio = m.ModuleBibliothequeFormation.query.filter_by(statut='publie').order_by(
         m.ModuleBibliothequeFormation.parcours, m.ModuleBibliothequeFormation.ordre, m.ModuleBibliothequeFormation.titre).all()
     importes = {}
@@ -101,12 +126,14 @@ def vue_client(cid):
                 continue
             mod = importes.get(b.code)
             etat = 'absent' if mod is None else ('maj' if (mod.origine_version or 0) < (b.version or 1) else 'ok')
-            (lignes if b.profil in ('tous', profil) else autres).append({'b': b, 'mod': mod, 'etat': etat})
+            (lignes if pour_le_client(b, profil, secteur) else autres).append({'b': b, 'mod': mod, 'etat': etat, 'secteurs': sorted(secteurs_du_module(b))})
         if lignes or autres:
             parcours.append({'code': code, 'titre': titre, 'description': desc, 'lignes': lignes, 'autres': autres,
                              'a_importer': sum(1 for l in lignes if l['etat'] == 'absent'),
                              'maj': sum(1 for l in lignes + autres if l['etat'] == 'maj')})
-    return {'parcours': parcours, 'profil': profil, 'profil_libelle': PROFILS.get(profil, profil)}
+    from egalyx.profil_reglementaire import SECTEURS
+    return {'parcours': parcours, 'profil': profil, 'profil_libelle': PROFILS.get(profil, profil),
+            'secteur': secteur, 'secteur_libelle': SECTEURS[secteur]['libelle'] if secteur else None, 'SECTEURS': SECTEURS}
 
 
 def _copier(b, mod, cid):
@@ -133,9 +160,9 @@ def importer(cid, b):
 
 def _modules_parcours(cid, code_parcours):
     m = _m()
-    profil = _profil_client(cid)
+    profil, secteur = _profil_client(cid), _secteur_client(cid)
     return [b for b in m.ModuleBibliothequeFormation.query.filter_by(statut='publie', parcours=code_parcours)
-            .order_by(m.ModuleBibliothequeFormation.ordre).all() if b.profil in ('tous', profil)]
+            .order_by(m.ModuleBibliothequeFormation.ordre).all() if pour_le_client(b, profil, secteur)]
 
 
 # ====================================================================== bibliothèque : client
@@ -212,12 +239,20 @@ def bib_admin():
                                                           m.ModuleBibliothequeFormation.ordre, m.ModuleBibliothequeFormation.titre).all()
     imports = dict(m.db.session.query(m.ModuleFormationConformite.origine, m.db.func.count(m.db.distinct(m.ModuleFormationConformite.client_id)))
                    .filter(m.ModuleFormationConformite.origine.isnot(None)).group_by(m.ModuleFormationConformite.origine).all())
-    groupes = [(code, titre, [b for b in biblio if b.parcours == code]) for code, (titre, _d) in fb.PARCOURS.items()]
+    from egalyx.profil_reglementaire import SECTEURS
+    rang = {c: i for i, c in enumerate(SECTEURS)}
+
+    def _cle_secteur(b):
+        secs = secteurs_du_module(b)
+        return (min((rang.get(x, 99) for x in secs), default=-1), b.ordre or 0, b.titre or '')
+    groupes = [(code, titre, sorted([b for b in biblio if b.parcours == code], key=_cle_secteur) if code == 'metier'
+                else [b for b in biblio if b.parcours == code]) for code, (titre, _d) in fb.PARCOURS.items()]
     autres = [b for b in biblio if b.parcours not in fb.PARCOURS]
     if autres:
         groupes.append(('autre', 'Hors parcours', autres))
+    from egalyx.profil_reglementaire import SECTEURS
     return render_template('egalyx/formation_bib_admin.html', groupes=groupes, imports=imports, PROFILS=PROFILS,
-                           CATEGORIE=fc.CATEGORIE)
+                           CATEGORIE=fc.CATEGORIE, SECTEURS=SECTEURS, secteurs_du_module=secteurs_du_module)
 
 
 @bp.route('/bibliotheque-egalyx/module/nouveau', methods=['GET', 'POST'])
@@ -252,7 +287,8 @@ def bib_form(bid=None):
         if erreur:
             flash(erreur, 'danger')
             return render_template('egalyx/formation_module_form.html', mod=b, bib=True, saisie=f,
-                                   questions=f.get('questions_json') or '[]', CATEGORIES=fc.CATEGORIES, PARCOURS=fb.PARCOURS, PROFILS=PROFILS)
+                                   questions=f.get('questions_json') or '[]', CATEGORIES=fc.CATEGORIES, PARCOURS=fb.PARCOURS, PROFILS=PROFILS,
+                                   SECTEURS=_secteurs(), secteurs_choisis=_secteurs_saisis(f, b))
         nouveau = b is None
         if nouveau:
             b = m.ModuleBibliothequeFormation(code=code, version=1, statut='brouillon')
@@ -267,6 +303,9 @@ def bib_form(bid=None):
         b.parcours = f.get('parcours') if f.get('parcours') in fb.PARCOURS else None
         b.ordre = max(1, min(99, f.get('ordre', type=int) or 1))
         b.profil = f.get('profil') if f.get('profil') in PROFILS else 'tous'
+        from egalyx.profil_reglementaire import SECTEURS
+        secs = [x for x in SECTEURS if x in f.getlist('secteurs')]
+        b.secteurs = ','.join(secs) if secs else 'tous'
         b.updated_by = current_user.id
         if not nouveau and b.statut == 'publie' and avant != (b.contenu, b.questions, b.titre, b.video_url, b.score_min):
             b.version = (b.version or 1) + 1
@@ -280,7 +319,37 @@ def bib_form(bid=None):
                                               if not nouveau and b.version > 1 and avant and b.statut == 'publie' else ''), 'success')
         return redirect(url_for('formation_conformite.bib_form', bid=b.id))
     return render_template('egalyx/formation_module_form.html', mod=b, bib=True, saisie=None,
-                           questions=json_dumps(b.questions if b else []), CATEGORIES=fc.CATEGORIES, PARCOURS=fb.PARCOURS, PROFILS=PROFILS)
+                           questions=json_dumps(b.questions if b else []), CATEGORIES=fc.CATEGORIES, PARCOURS=fb.PARCOURS, PROFILS=PROFILS,
+                           SECTEURS=_secteurs(), secteurs_choisis=secteurs_du_module(b) if b else set())
+
+
+def _secteurs():
+    from egalyx.profil_reglementaire import SECTEURS
+    return SECTEURS
+
+
+def _secteurs_saisis(f, b):
+    return set(f.getlist('secteurs'))
+
+
+@bp.route('/secteur', methods=['POST'])
+@login_required
+def choisir_secteur():
+    """Le gestionnaire de la formation précise le secteur de son organisation (utile aussi en installation sur site,
+    où le client n'a pas accès au super admin)."""
+    from egalyx.profil_reglementaire import SECTEURS, definir_secteur
+    cid = fc._exiger_gestion()
+    if not cid:
+        abort(403)
+    code = request.form.get('secteur') or ''
+    if code and code not in SECTEURS:
+        abort(400)
+    definir_secteur(cid, code)
+    journaliser('secteur_activite', {'secteur': code or None}, client_id=cid)
+    _m().db.session.commit()
+    flash(f'Secteur d’activité : {SECTEURS[code]["libelle"]}. La bibliothèque propose d’abord les formations de ce secteur.'
+          if code else 'Secteur d’activité retiré : toutes les formations métier sont proposées.', 'success')
+    return redirect(url_for('formation_conformite.accueil') + '#bibliotheque')
 
 
 def json_dumps(x):

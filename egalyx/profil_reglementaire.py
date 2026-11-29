@@ -83,6 +83,52 @@ PROFILS = {
 }
 ORDRE = ['uemoa', 'france']
 
+# Secteur d'activité de l'organisation : sert à proposer les formations métier (et, plus tard, d'autres contenus) du bon
+# secteur. Stockage : ClientConfiguration.preferences['secteur_activite']. Sans choix : « non précisé » (tout est proposé).
+SECTEURS = {
+    'banque':    {'libelle': 'Banque et microfinance', 'icone': 'fa-building-columns', 'exemples': 'banques, établissements de microfinance, émetteurs de monnaie électronique'},
+    'assurance': {'libelle': 'Assurance', 'icone': 'fa-umbrella', 'exemples': 'compagnies d’assurance vie et non-vie, courtiers, agents généraux'},
+    'mines':     {'libelle': 'Mines, pétrole et énergie', 'icone': 'fa-helmet-safety', 'exemples': 'sociétés minières, pétrolières, production et distribution d’énergie'},
+    'public':    {'libelle': 'Secteur public', 'icone': 'fa-landmark', 'exemples': 'ministères, collectivités, établissements et entreprises publics'},
+    'industrie': {'libelle': 'Industrie, commerce et distribution', 'icone': 'fa-industry', 'exemples': 'usines, agro-industrie, négoce, grande distribution, BTP'},
+    'telecom':   {'libelle': 'Télécoms et numérique', 'icone': 'fa-tower-cell', 'exemples': 'opérateurs, fournisseurs d’accès, services numériques'},
+    'sante':     {'libelle': 'Santé', 'icone': 'fa-hospital', 'exemples': 'hôpitaux, cliniques, laboratoires, pharmacies, mutuelles de santé'},
+    'ong':       {'libelle': 'ONG et projets de développement', 'icone': 'fa-hands-holding-circle', 'exemples': 'ONG, associations, projets financés par des bailleurs'},
+    'autre':     {'libelle': 'Autre activité', 'icone': 'fa-briefcase', 'exemples': 'services, conseil, transport, immobilier, hôtellerie…'},
+}
+
+
+def code_secteur(cid):
+    """Secteur d'activité choisi pour l'organisation, ou None s'il n'a pas été précisé."""
+    if not cid:
+        return None
+    m = _m()
+    conf = m.ClientConfiguration.query.filter_by(client_id=cid).first()
+    code = (conf.preferences or {}).get('secteur_activite') if conf else None
+    return code if code in SECTEURS else None
+
+
+def definir_secteur(cid, code):
+    """Enregistre le secteur (code de SECTEURS, ou '' pour « non précisé »). Ne valide pas la transaction."""
+    if code and code not in SECTEURS:
+        raise ValueError('Secteur inconnu')
+    m = _m()
+    conf = m.ClientConfiguration.query.filter_by(client_id=cid).first()
+    if conf is None:
+        conf = m.ClientConfiguration(client_id=cid, couleurs={}, preferences={})
+        m.db.session.add(conf)
+    prefs = dict(conf.preferences or {})
+    if code:
+        prefs['secteur_activite'] = code
+    else:
+        prefs.pop('secteur_activite', None)
+    conf.preferences = prefs
+    try:
+        from models import marquer_json_modifie
+        marquer_json_modifie(conf, 'preferences')
+    except Exception:  # noqa: BLE001
+        pass
+
 # seuils de l'analyse de données pour le profil France / UE (en euros, valeurs rondes à adapter)
 SEUILS_EUR = {
     ('FRACTIONNEMENT', 'seuil'): 10_000, ('DELEGATION', 'seuil'): 2_000, ('MONTANTS_RONDS', 'multiple'): 1_000,
@@ -200,6 +246,16 @@ def choisir(client_id):
     c = m.db.session.get(m.Client, client_id)
     if c is None:
         abort(404)
+    if 'secteur' in request.form and 'profil' not in request.form:
+        sec = request.form.get('secteur') or ''
+        if sec and sec not in SECTEURS:
+            flash('Secteur inconnu.', 'warning')
+        else:
+            definir_secteur(client_id, sec)
+            journaliser('secteur_activite', {'secteur': sec or None}, client_id=client_id)
+            m.db.session.commit()
+            flash(f'Secteur d’activité de {c.nom} : {SECTEURS[sec]["libelle"] if sec else "non précisé"}.', 'success')
+        return redirect(url_for('lettre_mission.reglages_client', client_id=client_id) + '#profil')
     code = request.form.get('profil')
     if code not in PROFILS:
         flash('Profil inconnu.', 'warning')
@@ -243,3 +299,5 @@ def enregistrer(app):
     app.jinja_env.globals['profil_de'] = lambda cid: profil(cid)
     app.jinja_env.globals['PROFILS_REGLEMENTAIRES'] = PROFILS
     app.jinja_env.globals['profil_choisi'] = choisi
+    app.jinja_env.globals['SECTEURS_ACTIVITE'] = SECTEURS
+    app.jinja_env.globals['secteur_de'] = code_secteur

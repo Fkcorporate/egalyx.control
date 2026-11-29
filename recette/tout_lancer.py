@@ -70,6 +70,8 @@ ETAPES = [
     ('Profil réglementaire par organisation (Côte d’Ivoire / UEMOA, France / UE)', 'profil_reglementaire.py', []),
     ('Formation à la conformité (e-learning) : activation, droits, modules, quiz, campagnes', 'formation_conformite.py', []),
     ('Formation à la conformité, lot 2 : bibliothèque, parcours, attestations, relances, KRI', 'formation_conformite_lot2.py', []),
+    ('Formations par secteur d’activité : parcours métier, choix du secteur, classement', 'formation_secteurs.py', []),
+    ('Erreurs des journaux du 29/11 : vue transversale des processus, escalades en attente', 'correctifs_journaux_1129.py', []),
     ('PDF sans WeasyPrint et pages réparées', 'pdf_secours.py', []),
     ('Boutons : plus aucune adresse inexistante', 'boutons_morts.py', []),
     ('Compatibilité avec la version de Python de Render', 'compat_python.py', []),
