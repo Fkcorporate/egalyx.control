@@ -22019,3 +22019,42 @@ class ModuleBibliothequeFormation(db.Model):
     statut = db.Column(db.String(20), default='publie')          # brouillon | publie
     updated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CorbeilleElement(db.Model):
+    """Corbeille : éléments supprimés (avec leurs éléments liés), restaurables pendant la durée de conservation.
+    client_id sans clé étrangère : l'entrée survit à la suppression de l'organisation (restauration par le super admin)."""
+    __tablename__ = 'corbeille'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, index=True)
+    client_nom = db.Column(db.String(200))
+    origine = db.Column(db.String(30), default='suppression')     # suppression | reinitialisation | suppression_client
+    titre = db.Column(db.String(300))
+    famille = db.Column(db.String(40))
+    principal_table = db.Column(db.String(100))
+    principal_id = db.Column(db.Integer)
+    resume = db.Column(db.JSON, default=dict)                     # {famille: nombre}
+    nb_lignes = db.Column(db.Integer, default=0)
+    lignes = db.Column(db.JSON)                                   # [{"t": table, "v": {colonne: valeur}}]
+    liens = db.Column(db.JSON)                                    # liens vidés à remettre : [[table, col_pk, pk, col, valeur]]
+    fichiers = db.Column(db.JSON)                                 # [[chemin d'origine, chemin dans la corbeille]]
+    supprime_par = db.Column(db.Integer)
+    supprime_par_nom = db.Column(db.String(150))
+    supprime_le = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    expire_le = db.Column(db.DateTime, index=True)
+    statut = db.Column(db.String(20), default='corbeille', index=True)   # corbeille | restaure | efface
+    traite_par_nom = db.Column(db.String(150))
+    traite_le = db.Column(db.DateTime)
+
+
+class CorbeilleReglage(db.Model):
+    """Réglages de la corbeille : client_id vide = réglages par défaut de la plateforme (super admin)."""
+    __tablename__ = 'corbeille_reglages'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, unique=True)
+    actif = db.Column(db.Boolean, default=True)
+    duree_jours = db.Column(db.Integer, default=30)
+    admin_peut_restaurer = db.Column(db.Boolean, default=True)
+    admin_peut_supprimer = db.Column(db.Boolean, default=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Corbeille{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_premium.html" %}{% include "egalyx/_corbeille_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container px" style="max-width: 1100px; --px: #334155; --px2: #94A3B8;">
+  {% call pg.entete('Corbeille', 'fa-trash-can-arrow-up', 'Les éléments supprimés sont gardés ' ~ r.duree_jours ~ ' jours avec leurs éléments liés, puis effacés définitivement.') %}{% endcall %}
+
+  {% if not r.actif %}
+  <div class="alert alert-warning d-flex gap-2 align-items-start"><i class="fas fa-triangle-exclamation mt-1"></i>
+    <div>La corbeille est désactivée pour votre organisation : les suppressions sont définitives. Contactez l’éditeur pour la réactiver.</div></div>
+  {% endif %}
+
+  <div class="cb-kpis">
+    {{ pg.kpi('Éléments dans la corbeille', lots|length) }}
+    {{ pg.kpi('Durée de conservation', r.duree_jours ~ ' jours') }}
+    {{ pg.kpi('Restauration', 'Par vous, en un clic' if restaurer_ok else 'Par l’éditeur') }}
+  </div>
+
+  {% call pg.carte('Éléments supprimés', aide='Le plus récent en premier') %}
+    {% if lots %}
+    <ul class="cb-liste">
+      {% for lot in lots %}{% set f = FAMILLES.get(lot.famille) %}{% set jours = ((lot.expire_le - maintenant).total_seconds() / 86400)|round(0, 'ceil')|int if lot.expire_le else none %}
+      <li class="cb-ligne">
+        <span class="cb-icone cb-{{ lot.famille }}"><i class="fas {{ f[1] if f else 'fa-box-archive' }}"></i></span>
+        <div class="cb-corps">
+          <div class="cb-titre">{{ lot.titre }}</div>
+          <div class="cb-meta">
+            {% for x in corbeille_resume(lot) %}<span class="cb-puce">{{ x }}</span>{% endfor %}
+            <span>{{ lot.nb_lignes }} enregistrement{{ 's' if lot.nb_lignes > 1 }}{% if lot.fichiers %} · {{ lot.fichiers|length }} fichier{{ 's' if lot.fichiers|length > 1 }}{% endif %}</span>
+          </div>
+          <div class="cb-qui"><i class="far fa-user"></i>{{ lot.supprime_par_nom or '—' }} · {{ pg.date(lot.supprime_le, True) }}</div>
+        </div>
+        <div class="cb-droite">
+          {% if jours is not none %}<span class="cb-delai {{ 'urgent' if jours <= 7 }}" title="Effacement définitif le {{ pg.date(lot.expire_le) }}">{{ 'Effacé ' ~ ('demain' if jours <= 1 else 'dans ' ~ jours ~ ' jours') }}</span>{% endif %}
+          <div class="cb-actions">
+            {% if restaurer_ok %}
+            <form method="POST" action="{{ url_for('corbeille.restaurer_page', lid=lot.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-primary"><i class="fas fa-rotate-left me-1"></i>Restaurer</button></form>
+            {% endif %}
+            {% if supprimer_ok %}
+            <form method="POST" action="{{ url_for('corbeille.supprimer_page', lid=lot.id) }}" onsubmit="return confirm('Supprimer définitivement « {{ lot.titre|e }} » ? Cette action est irréversible.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-danger" title="Supprimer définitivement"><i class="fas fa-trash"></i><span class="visually-hidden">Supprimer définitivement</span></button></form>
+            {% endif %}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if not restaurer_ok %}<p class="cb-note mb-0"><i class="fas fa-circle-info me-1"></i>Pour restaurer un élément, contactez l’éditeur : il peut le remettre en place depuis sa console.</p>{% endif %}
+    {% else %}
+    {{ pg.vide('La corbeille est vide. Ce que vous supprimez (cartographies, risques, audits, constats, plans d’action, incidents, contrôles, processus, documents) arrivera ici.', 'fa-trash-can') }}
+    {% endif %}
+  {% endcall %}
+
+  {% if historique %}
+  {% call pg.carte('Historique', aide='Restaurations et effacements récents') %}
+    <table class="pg-table">
+      <thead><tr><th>Élément</th><th>Supprimé</th><th>Devenu</th><th>Par</th></tr></thead>
+      <tbody>
+      {% for lot in historique %}
+        <tr><td>{{ lot.titre }}</td><td>{{ pg.date(lot.supprime_le) }} · {{ lot.supprime_par_nom or '—' }}</td>
+          <td>{% if lot.statut == 'restaure' %}<span class="badge text-bg-success">Restauré</span>{% else %}<span class="badge text-bg-secondary">Effacé</span>{% endif %} {{ pg.date(lot.traite_le) }}</td>
+          <td>{{ lot.traite_par_nom or '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}

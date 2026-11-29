@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Corbeille — Super admin{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_premium.html" %}{% include "egalyx/_corbeille_styles.html" %}{% endblock %}
+{% macro champs_reglage(r) %}
+  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="actif" value="1" id="{{ caller() }}_actif" {{ 'checked' if r.actif }}>
+    <label class="form-check-label" for="{{ caller() }}_actif">Corbeille active</label></div>
+  <div><label class="form-label small mb-1" for="{{ caller() }}_duree">Conservation (jours)</label>
+    <input class="form-control form-control-sm" type="number" min="1" max="3650" name="duree_jours" id="{{ caller() }}_duree" value="{{ r.duree_jours }}"></div>
+  <div class="form-check"><input class="form-check-input" type="checkbox" name="admin_peut_restaurer" value="1" id="{{ caller() }}_rest" {{ 'checked' if r.admin_peut_restaurer }}>
+    <label class="form-check-label small" for="{{ caller() }}_rest">L’administrateur du client peut restaurer</label></div>
+  <div class="form-check"><input class="form-check-input" type="checkbox" name="admin_peut_supprimer" value="1" id="{{ caller() }}_supp" {{ 'checked' if r.admin_peut_supprimer }}>
+    <label class="form-check-label small" for="{{ caller() }}_supp">L’administrateur du client peut supprimer définitivement</label></div>
+{% endmacro %}
+{% block content %}
+<div class="container px" style="max-width: 1180px; --px: #334155; --px2: #94A3B8;">
+  {% call pg.entete('Corbeille de toutes les organisations', 'fa-trash-can-arrow-up', 'Suppressions, réinitialisations et suppressions d’organisations restaurables pendant la durée de conservation. Vous seul pouvez tout restaurer et tout effacer.') %}{% endcall %}
+
+  <div class="cb-kpis">
+    {{ pg.kpi('Éléments dans la corbeille', stats.nb) }}
+    {{ pg.kpi('Effacés dans moins de 7 jours', stats.bientot, '#B45309' if stats.bientot else none) }}
+    {{ pg.kpi('Restaurés ces 30 derniers jours', stats.restaures) }}
+    {{ pg.kpi('Conservation par défaut', defaut.duree_jours ~ ' jours') }}
+  </div>
+
+  <div id="reglages"></div>
+  {% call pg.carte('Réglages par défaut', aide='Pour toutes les organisations sans réglage propre') %}
+    <form method="POST" action="{{ url_for('corbeille.admin') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="cb-reglages">{% call champs_reglage(defaut) %}def{% endcall %}</div>
+      <div class="mt-3"><button class="btn btn-sm btn-primary">Enregistrer les réglages par défaut</button></div>
+    </form>
+  {% endcall %}
+
+  {% call pg.carte('Réglages par organisation', aide='Remplacent les réglages par défaut pour une organisation') %}
+    <form method="POST" action="{{ url_for('corbeille.admin') }}" class="mb-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="cb-reglages">
+        <div style="grid-column: 1 / -1; max-width: 420px;"><label class="form-label small mb-1" for="org_client">Organisation</label>
+          <select class="form-select form-select-sm" name="client_id" id="org_client" required>
+            <option value="">Choisir…</option>
+            {% for c in clients %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}
+          </select></div>
+        {% call champs_reglage(defaut) %}org{% endcall %}
+      </div>
+      <div class="mt-3"><button class="btn btn-sm btn-outline-primary">Enregistrer pour cette organisation</button></div>
+    </form>
+    {% if propres %}
+    <table class="pg-table">
+      <thead><tr><th>Organisation</th><th>Corbeille</th><th>Conservation</th><th>Restauration par l’admin</th><th>Suppression définitive par l’admin</th><th></th></tr></thead>
+      <tbody>
+      {% for c in clients if c.id in propres %}{% set p = propres[c.id] %}
+        <tr><td class="fw-semibold">{{ c.nom }}</td>
+          <td>{% if p.actif %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-danger">Désactivée</span>{% endif %}</td>
+          <td>{{ p.duree_jours }} jours</td><td>{{ 'Oui' if p.admin_peut_restaurer else 'Non' }}</td><td>{{ 'Oui' if p.admin_peut_supprimer else 'Non' }}</td>
+          <td class="text-end"><form method="POST" action="{{ url_for('corbeille.admin') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="client_id" value="{{ c.id }}"><input type="hidden" name="action" value="retirer">
+            <button class="btn btn-sm btn-outline-secondary">Revenir au défaut</button></form></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="small text-secondary mb-0">Toutes les organisations suivent les réglages par défaut.</p>{% endif %}
+  {% endcall %}
+
+  {% call pg.carte('Éléments dans la corbeille') %}
+    <form method="GET" class="d-flex gap-2 align-items-center mb-3 flex-wrap">
+      <label class="small text-secondary" for="filtre">Organisation</label>
+      <select class="form-select form-select-sm" id="filtre" name="client_id" style="max-width: 280px;" onchange="this.form.submit()">
+        <option value="">Toutes</option>
+        {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if filtre == c.id }}>{{ c.nom }}</option>{% endfor %}
+      </select>
+    </form>
+    {% if lots %}
+    <ul class="cb-liste">
+      {% for lot in lots %}{% set f = FAMILLES.get(lot.famille) %}{% set jours = ((lot.expire_le - maintenant).total_seconds() / 86400)|round(0, 'ceil')|int if lot.expire_le else none %}
+      <li class="cb-ligne">
+        <span class="cb-icone cb-{{ lot.famille }}"><i class="fas {{ f[1] if f else 'fa-building' }}"></i></span>
+        <div class="cb-corps">
+          <div class="d-flex gap-2 align-items-center flex-wrap"><span class="cb-orig {{ lot.origine }}">{{ ORIGINES.get(lot.origine, lot.origine) }}</span>
+            <span class="small fw-semibold text-secondary">{{ lot.client_nom or ('Organisation n° ' ~ lot.client_id if lot.client_id else '—') }}</span></div>
+          <div class="cb-titre mt-1">{{ lot.titre }}</div>
+          <div class="cb-meta">
+            {% for x in corbeille_resume(lot) %}<span class="cb-puce">{{ x }}</span>{% endfor %}
+            <span>{{ lot.nb_lignes }} enregistrement{{ 's' if lot.nb_lignes > 1 }}{% if lot.fichiers %} · {{ lot.fichiers|length }} fichier{{ 's' if lot.fichiers|length > 1 }}{% endif %}</span>
+          </div>
+          <div class="cb-qui"><i class="far fa-user"></i>{{ lot.supprime_par_nom or '—' }} · {{ pg.date(lot.supprime_le, True) }}</div>
+        </div>
+        <div class="cb-droite">
+          {% if jours is not none %}<span class="cb-delai {{ 'urgent' if jours <= 7 }}">{{ 'Effacé ' ~ ('demain' if jours <= 1 else 'dans ' ~ jours ~ ' jours') }}</span>{% endif %}
+          <div class="cb-actions">
+            <form method="POST" action="{{ url_for('corbeille.restaurer_page', lid=lot.id) }}" {% if lot.origine != 'suppression' %}onsubmit="return confirm('Restaurer toutes les données de « {{ (lot.client_nom or '')|e }} » telles qu’elles étaient avant ?');"{% endif %}>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="retour" value="{{ request.full_path }}">
+              <button class="btn btn-sm btn-primary"><i class="fas fa-rotate-left me-1"></i>Restaurer</button></form>
+            <form method="POST" action="{{ url_for('corbeille.supprimer_page', lid=lot.id) }}" onsubmit="return confirm('Effacer définitivement « {{ lot.titre|e }} » ? Cette action est irréversible.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="retour" value="{{ request.full_path }}">
+              <button class="btn btn-sm btn-outline-danger" title="Effacer définitivement"><i class="fas fa-trash"></i><span class="visually-hidden">Effacer définitivement</span></button></form>
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ pg.vide('Aucun élément dans la corbeille.', 'fa-trash-can') }}{% endif %}
+  {% endcall %}
+
+  {% if historique %}
+  {% call pg.carte('Historique', aide='Restaurations et effacements récents, toutes organisations') %}
+    <table class="pg-table">
+      <thead><tr><th>Organisation</th><th>Élément</th><th>Supprimé</th><th>Devenu</th><th>Par</th></tr></thead>
+      <tbody>
+      {% for lot in historique %}
+        <tr><td>{{ lot.client_nom or '—' }}</td><td>{{ lot.titre }}</td><td>{{ pg.date(lot.supprime_le) }} · {{ lot.supprime_par_nom or '—' }}</td>
+          <td>{% if lot.statut == 'restaure' %}<span class="badge text-bg-success">Restauré</span>{% else %}<span class="badge text-bg-secondary">Effacé</span>{% endif %} {{ pg.date(lot.traite_le) }}</td>
+          <td>{{ lot.traite_par_nom or '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}

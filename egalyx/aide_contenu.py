@@ -225,6 +225,19 @@ ARTICLES = [
       liens=[('Utilisateurs', 'client_admin_utilisateurs')],
       pour='admin'),
 
+    A('corbeille', 'compte', 'Retrouver un élément supprimé (corbeille)',
+      'Ce qui est supprimé (cartographie, risque, audit, constat, recommandation, plan d’action, incident, contrôle, processus, '
+      'document) va dans la corbeille avec ses éléments liés et ses fichiers joints, pendant 30 jours (durée fixée par l’éditeur).',
+      etapes=['Menu de gauche → **Corbeille** (administrateurs de l’organisation).',
+              'Repérez l’élément : son titre, ce qu’il contient, qui l’a supprimé et quand.',
+              'Cliquez sur **Restaurer** : il revient à sa place, avec ses éléments liés.'],
+      notes=['Si l’élément dépend d’un autre qui a aussi été supprimé (un risque et sa cartographie), restaurez d’abord le parent.',
+             'Après la durée de conservation, l’élément est effacé définitivement. Selon les réglages de l’éditeur, la restauration '
+             'peut lui être réservée : contactez-le.'],
+      mots=['corbeille', 'supprime', 'suppression', 'restaurer', 'recuperer', 'retrouver', 'erreur', 'annuler', 'efface'],
+      liens=[('Corbeille', 'corbeille.page')],
+      pour='admin'),
+
     A('sso', 'compte', 'Se connecter avec Microsoft ou Google (SSO)',
       'Si votre organisation l’a activé, des boutons « Se connecter avec Microsoft / Google » apparaissent sur la page de connexion.',
       etapes=['Cliquez sur le bouton de votre fournisseur sur la page de connexion.',
@@ -1420,6 +1433,15 @@ ARTICLES = [
       'mise à jour du schéma : flask mettre-a-jour-base.',
       mots=['sauvegarde', 'sauvegardes', 'backup', 'restaurer', 'base', 'donnees', 'schema'],
       liens=[('Sauvegardes', 'sauvegardes.page')], pour='super_admin'),
+
+    A('sa_corbeille', 'superadmin', 'Corbeille : restaurer, effacer, régler',
+      'Super admin → Corbeille : tout ce qui est supprimé (cartographies, risques, audits, constats, plans d’action, incidents, '
+      'contrôles, processus, documents) y reste N jours avec ses éléments liés et ses fichiers joints. Vous pouvez tout '
+      'restaurer, y compris une réinitialisation ou la suppression d’une organisation, et effacer définitivement (demande '
+      'd’effacement des données). Réglages par défaut et par organisation : corbeille active, durée de conservation, '
+      'restauration et suppression définitive par l’administrateur du client.',
+      mots=['corbeille', 'supprime', 'suppression', 'restaurer', 'restauration', 'recuperer', 'annuler', 'effacer', 'reinitialiser'],
+      liens=[('Corbeille', 'corbeille.admin')], pour='super_admin'),
 
     A('sa_sanctions', 'superadmin', 'Importer les listes de sanctions',
       'Conformité → Listes de sanctions : importez un fichier CSV (ONU, UE, OFAC, liste nationale) ; la date de mise à jour '

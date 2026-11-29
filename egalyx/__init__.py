@@ -174,6 +174,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     signalements.enregistrer(app)           # signalements (ex-support) : déclarant, suivi, lien public protégé
     from egalyx import gestion_clients
     gestion_clients.enregistrer(app)        # super admin : supprimer / réinitialiser / exporter un client, synchroniser les droits
+    from egalyx import corbeille
+    corbeille.enregistrer(app)              # corbeille : suppressions restaurables N jours (réglages par le super admin)
     from egalyx import permissions_grille
     permissions_grille.enregistrer(app)     # grille des permissions issue du catalogue ; modules non souscrits verrouillés
     from egalyx import masquage

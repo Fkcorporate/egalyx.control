@@ -34,6 +34,10 @@ CONSERVES_REINITIALISATION = {
 }
 
 
+# Jamais supprimées avec une organisation : la corbeille garde la copie restaurable de ce qui est effacé.
+TOUJOURS_CONSERVES = {'corbeille', 'corbeille_reglages'}
+
+
 def _tables_reelles():
     """Tables et colonnes telles qu'elles existent dans la base (et non telles que le code les décrit)."""
     meta = _meta_reelle()
@@ -67,6 +71,7 @@ def plan_suppression(client_id, conserver=()):
     """Calcule, sans rien modifier, les lignes à supprimer et les liens à vider.
     Renvoie (a_supprimer: {table: set(ids)}, assoc: {table: [(col, table_parent)]}, compte: {table: n})."""
     from models import db
+    conserver = set(conserver) | TOUJOURS_CONSERVES
     tables = _tables_triees()
     colonnes = {t.name: {c.name for c in t.c} for t in tables}
     par_nom = {t.name: t for t in tables}
@@ -134,13 +139,62 @@ def _ordre_suppression(tables, colonnes, a_supprimer):
     return [par_nom[n] for n in ordre]
 
 
-def executer_suppression(client_id, conserver=()):
-    """Supprime l'organisation (ou seulement ses données si `conserver` est fourni). Une seule transaction."""
+def _instantane(client_id, tables, colonnes, a_supprimer, conserver):
+    """Copie de tout ce que la suppression va effacer ou délier : lignes, liens facultatifs vidés, associations.
+    Sert à créer l'entrée de corbeille (restauration par le super admin)."""
     from models import db
+    from egalyx.corbeille import _ser
+    lignes, liens, vues = [], [], set()
+
+    def copier(t, condition):
+        pk = _cle_primaire(t)
+        for r in db.session.execute(db.select(*t.c).where(condition)).mappings():
+            cle = (t.name, r[pk]) if pk else (t.name, tuple(sorted((k, repr(v)) for k, v in r.items())))
+            if cle not in vues:
+                vues.add(cle)
+                lignes.append({'t': t.name, 'v': {k: _ser(v) for k, v in r.items()}})
+    for t in tables:
+        ids = a_supprimer.get(t.name)
+        pk = _cle_primaire(t)
+        if ids and pk:
+            liste = list(ids)
+            for i in range(0, len(liste), 500):
+                copier(t, t.c[pk].in_(liste[i:i + 500]))
+        if not pk:
+            for fk in t.foreign_keys:
+                parent = fk.column.table.name
+                if parent in a_supprimer and a_supprimer[parent] and fk.parent.name in colonnes[t.name]:
+                    copier(t, fk.parent.in_(list(a_supprimer[parent])))
+            if 'client_id' in t.c and 'client_id' in colonnes[t.name] and t.name not in conserver:
+                copier(t, t.c.client_id == client_id)
+        for fk in t.foreign_keys:
+            parent = fk.column.table.name
+            col = fk.parent
+            if not pk or parent not in a_supprimer or not a_supprimer[parent] or col.name not in colonnes[t.name] or not col.nullable:
+                continue
+            gardees = a_supprimer.get(t.name, set())
+            for r in db.session.execute(db.select(t.c[pk], col).where(col.in_(list(a_supprimer[parent])))).all():
+                if r[0] not in gardees:
+                    liens.append([t.name, pk, r[0], col.name, _ser(r[1])])
+    return lignes, liens
+
+
+def executer_suppression(client_id, conserver=(), corbeille=None):
+    """Supprime l'organisation (ou seulement ses données si `conserver` est fourni). Une seule transaction.
+    corbeille = (origine, titre) : une copie restaurable est d'abord placée dans la corbeille (même transaction ;
+    si la copie échoue, rien n'est supprimé)."""
+    from models import db
+    conserver = set(conserver) | TOUJOURS_CONSERVES
     tables = _tables_triees()
     colonnes = {t.name: {c.name for c in t.c} for t in tables}
     a_supprimer, compte = plan_suppression(client_id, conserver)
+    db.session.info['corbeille_ignorer'] = True
     try:
+        if corbeille:
+            from egalyx import corbeille as corb
+            client = _client(client_id)
+            lignes, liens = _instantane(client_id, tables, colonnes, a_supprimer, conserver)
+            corb.instantane(db.session, client_id, getattr(client, 'nom', None), corbeille[0], lignes, liens, corbeille[1])
         # a. Vider les liens facultatifs qui pointent vers une ligne supprimée (casse les cycles, protège les autres)
         for t in tables:
             for fk in t.foreign_keys:
@@ -175,7 +229,17 @@ def executer_suppression(client_id, conserver=()):
     except Exception:
         db.session.rollback()
         raise
+    finally:
+        db.session.info.pop('corbeille_ignorer', None)
     return compte
+
+
+def _duree(client_id):
+    try:
+        from egalyx.corbeille import reglages
+        return max(reglages(client_id)['duree_jours'], 7)
+    except Exception:  # noqa: BLE001
+        return 30
 
 
 def _tracer(message, details):
@@ -220,14 +284,16 @@ def supprimer_client(client_id):
         return jsonify(success=False, error='Vous ne pouvez pas supprimer l’organisation de votre propre compte.'), 400
     nom = client.nom
     try:
-        compte = executer_suppression(client_id)
+        compte = executer_suppression(client_id, corbeille=('suppression_client', f'Suppression de l’organisation « {nom} »'))
     except Exception as e:  # noqa: BLE001
         return jsonify(success=False, error=f'Suppression annulée, rien n’a été supprimé : {e}'), 500
     if session.get('viewing_client_id') == client_id:
         session.pop('viewing_client_id', None)
     _tracer(f'Client supprimé : {nom}', {'client_id': client_id, 'nom': nom, 'lignes': sum(compte.values()),
                                          'tables': compte})
-    return jsonify(success=True, message=f'Client « {nom} » supprimé ({sum(compte.values())} éléments).', detail=compte)
+    return jsonify(success=True, message=f'Client « {nom} » supprimé ({sum(compte.values())} éléments). Une copie restaurable '
+                                         f'est gardée dans Super admin > Corbeille ({_duree(client_id)} jours) ; '
+                                         'vous pouvez l’y effacer définitivement (demande d’effacement des données).', detail=compte)
 
 
 @bp.route('/api/client/<int:client_id>/apercu-suppression')
@@ -253,11 +319,13 @@ def reinitialiser_client(client_id):
     if (donnees.get('confirmation') or '').strip() != (client.nom or '').strip():
         return jsonify(success=False, error='Pour confirmer, retapez exactement le nom du client.'), 400
     try:
-        compte = executer_suppression(client_id, conserver=CONSERVES_REINITIALISATION)
+        compte = executer_suppression(client_id, conserver=CONSERVES_REINITIALISATION,
+                                      corbeille=('reinitialisation', f'Réinitialisation des données de « {client.nom} »'))
     except Exception as e:  # noqa: BLE001
         return jsonify(success=False, error=f'Réinitialisation annulée, rien n’a été effacé : {e}'), 500
     _tracer(f'Données du client réinitialisées : {client.nom}', {'client_id': client_id, 'lignes': sum(compte.values())})
-    return jsonify(success=True, message=f'Données de « {client.nom} » réinitialisées ({sum(compte.values())} éléments).')
+    return jsonify(success=True, message=f'Données de « {client.nom} » réinitialisées ({sum(compte.values())} éléments). '
+                                         f'Une copie restaurable est gardée dans Super admin > Corbeille ({_duree(client_id)} jours).')
 
 
 @bp.route('/api/client/<int:client_id>/export-data')
