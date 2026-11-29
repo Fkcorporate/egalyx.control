@@ -99,8 +99,11 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     profil_reglementaire.enregistrer(app)           # profil réglementaire par organisation (Côte d'Ivoire / UEMOA, France / UE)
     from egalyx import analyse_sources
     analyse_sources.enregistrer(app)                # sources de données (connecteurs) et analyses programmées (audit continu)
-    from egalyx import formation_conformite
-    formation_conformite.enregistrer(app)           # formation à la conformité (e-learning, module sur activation du super admin)
+    try:                                    # paquet formation à la conformité (e-learning), s'il est installé
+        from egalyx import formation_conformite
+        formation_conformite.enregistrer(app)
+    except ImportError as e:
+        _journal(f"⚠️ Formation à la conformité non chargée : {e}")
     from egalyx import assistant_donnees
     assistant_donnees.enregistrer(app)              # assistant : tous les outils pour l'IA, couverture d'audit, indicateurs
     from egalyx import photo_profil
@@ -150,6 +153,11 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     anti_spam_contact.enregistrer(app, csrf=csrf)   # formulaire de contact du site : question, champ piège, limite par IP
     from egalyx import blog
     blog.enregistrer(app)                   # blog public : vrais articles, catégories, sitemap, SEO
+    try:                                    # guides publics (/guides/), sitemap-guides.xml, robots.txt, IndexNow
+        from egalyx import guides
+        guides.enregistrer(app)
+    except ImportError as e:
+        _journal(f"❌ Guides non chargés (fichier manquant ?) : {e}")
     from egalyx import connexion_client
     connexion_client.enregistrer(app)       # page de connexion aux couleurs du client (https://<client>.egalyx.com)
     try:                                    # paquet optionnel « nouvelle apparence » (classique / nouvelle au choix)
@@ -174,8 +182,11 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     signalements.enregistrer(app)           # signalements (ex-support) : déclarant, suivi, lien public protégé
     from egalyx import gestion_clients
     gestion_clients.enregistrer(app)        # super admin : supprimer / réinitialiser / exporter un client, synchroniser les droits
-    from egalyx import corbeille
-    corbeille.enregistrer(app)              # corbeille : suppressions restaurables N jours (réglages par le super admin)
+    try:                                    # paquet corbeille, s'il est installé
+        from egalyx import corbeille
+        corbeille.enregistrer(app)
+    except ImportError as e:
+        _journal(f"⚠️ Corbeille non chargée : {e}")
     from egalyx import permissions_grille
     permissions_grille.enregistrer(app)     # grille des permissions issue du catalogue ; modules non souscrits verrouillés
     from egalyx import masquage
