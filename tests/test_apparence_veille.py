@@ -22,3 +22,5 @@ def test_classes_liste_fiche_et_modules():
     assert A.classes_veille('/audit/nouveau') == 'ui-v ui-v-detail ui-v-m-audit'
     assert A.classes_veille('/controle-interne-n2/planification/3') == 'ui-v ui-v-detail ui-v-m-ci'
     assert A.classes_veille('/incidents') == 'ui-v ui-v-liste'
+    assert A.classes_veille('/dashboard-audit-global') == 'ui-v ui-v-liste ui-v-m-audit'
+    assert A.classes_veille('/programme-audit') == 'ui-v ui-v-liste ui-v-m-audit'

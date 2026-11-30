@@ -164,8 +164,9 @@ def classes_veille(chemin=None):
     fiche = any(m.isdigit() for m in morceaux) or any(m in MOTS_FICHE or m.startswith(('modifier', 'nouve', 'edit'))
                                                       for m in morceaux)
     classes = ['ui-v', 'ui-v-detail' if fiche else 'ui-v-liste']
+    premier = morceaux[0] if morceaux else ''
     for module, prefixes in MODULES_VEILLE.items():
-        if any(chemin.startswith(p) for p in prefixes):
+        if any(chemin.startswith(p) for p in prefixes) or (module == 'audit' and 'audit' in premier):
             classes.append('ui-v-m-' + module)
             break
     return ' '.join(classes)

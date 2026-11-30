@@ -9,6 +9,8 @@
   var EXCLUS = '.card, .fk-card, .pg-carte, .modal, table, .dropdown-menu, .offcanvas, .sidebar, nav.navbar, .toast, form .form-label';
 
   function estDetail() { return html.classList.contains('ui-v-detail'); }
+  // module Audit : bandeau bleu en haut de toutes les pages (tableaux de bord, programme, listes), pas seulement des fiches
+  function avecBandeau() { return estDetail() || html.classList.contains('ui-v-m-audit'); }
 
   /* ---------------------------------------------------------- en-tête de page */
   function trouverEntete(main) {
@@ -39,8 +41,8 @@
     if (!main) return;
     var tete = trouverEntete(main);
     if (!tete || tete.classList.contains('v-tete')) return;
-    tete.classList.add('v-tete', estDetail() ? 'v-tete-detail' : 'v-tete-liste');
-    if (estDetail()) {
+    tete.classList.add('v-tete', avecBandeau() ? 'v-tete-detail' : 'v-tete-liste');
+    if (avecBandeau()) {
       // le fil d'Ariane placé juste au-dessus rejoint le bandeau
       var avant = tete.previousElementSibling;
       if (avant && avant.matches('nav[aria-label="breadcrumb"], .breadcrumb, nav.breadcrumb-nav') && !tete.contains(avant)) {
