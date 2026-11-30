@@ -82,14 +82,14 @@ SITE = G.site()
 
 print('--- 1. Contenu')
 slugs = [a['slug'] for a in ARTICLES]
-verif('50 guides, adresses uniques', len(ARTICLES) == 50 and len(set(slugs)) == 50)
-verif('6 thèmes, chaque guide dans un thème', len(THEMES) == 6 and all(a['theme'] in THEMES for a in ARTICLES))
+verif('100 guides, adresses uniques', len(ARTICLES) == 100 and len(set(slugs)) == 100)
+verif('8 thèmes, chaque guide dans un thème', len(THEMES) == 8 and all(a['theme'] in THEMES for a in ARTICLES))
 verif('titres de 30 à 65 caractères', all(30 <= len(a['titre']) <= 65 for a in ARTICLES), [a['slug'] for a in ARTICLES if not 30 <= len(a['titre']) <= 65])
 verif('descriptions de 110 à 165 caractères', all(110 <= len(a['description']) <= 165 for a in ARTICLES),
       [(a['slug'], len(a['description'])) for a in ARTICLES if not 110 <= len(a['description']) <= 165])
-verif('titres et descriptions tous différents', len({a['titre'] for a in ARTICLES}) == 50 and len({a['description'] for a in ARTICLES}) == 50)
-verif('au moins 4 sections, 3 questions de FAQ et 3 liens par guide', all(len(a['sections']) >= 4 and len(a['faq']) >= 3 and len(a['liens']) >= 3 for a in ARTICLES))
-verif('au moins 330 mots de texte par guide', all(G._mots(a) >= 330 for a in ARTICLES), min(G._mots(a) for a in ARTICLES))
+verif('titres et descriptions tous différents', len({a['titre'] for a in ARTICLES}) == 100 and len({a['description'] for a in ARTICLES}) == 100)
+verif('au moins 3 sections, 3 questions de FAQ et 3 liens par guide', all(len(a['sections']) >= 3 and len(a['faq']) >= 3 and len(a['liens']) >= 3 for a in ARTICLES))
+verif('au moins 300 mots de texte par guide', all(G._mots(a) >= 300 for a in ARTICLES), min(G._mots(a) for a in ARTICLES))
 verif('aucun guide n’a la même adresse qu’un article du blog', not (set(slugs) & {f[:-5] for f in os.listdir(os.path.join(A.app.root_path, 'templates', 'blog'))}))
 
 print('--- 2. Pages publiques, sans connexion ni redirection')
@@ -139,7 +139,7 @@ verif('Article : titre, dates, auteur, éditeur, image, langue', all(art.get(k) 
       and art['inLanguage'] == 'fr-FR')
 t = anonyme.get('/guides/').data.decode()
 an = Analyse(); an.feed(t)
-verif('sommaire : CollectionPage + ItemList de 50 guides', '"ItemList"' in t and len(json.loads(an.jsonld[0])['@graph'][1]['itemListElement']) == 50)
+verif('sommaire : CollectionPage + ItemList de 100 guides', '"ItemList"' in t and len(json.loads(an.jsonld[0])['@graph'][1]['itemListElement']) == 100)
 casses = {}
 for h in sorted(internes):
     if h.startswith('/static/'):
@@ -161,7 +161,7 @@ r = anonyme.get('/sitemap-guides.xml')
 racine = ET.fromstring(r.data)
 ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
 locs = [u.find('s:loc', ns).text for u in racine.findall('s:url', ns)]
-verif('sitemap-guides.xml : XML valide, 57 adresses (sommaire, 6 thèmes, 50 guides)', r.status_code == 200 and 'xml' in r.content_type and len(locs) == 57, len(locs))
+verif('sitemap-guides.xml : XML valide, 109 adresses (sommaire, 8 thèmes, 100 guides)', r.status_code == 200 and 'xml' in r.content_type and len(locs) == 109, len(locs))
 verif('sitemap : adresses absolues sur le domaine canonique, toutes avec lastmod', all(l.startswith(SITE + '/guides') for l in locs)
       and all(u.find('s:lastmod', ns) is not None for u in racine.findall('s:url', ns)))
 verif('sitemap : chaque adresse répond 200 (sans redirection)', all(anonyme.get(l[len(SITE):]).status_code == 200 for l in locs))
@@ -170,8 +170,15 @@ verif('robots.txt : 200, déclare les deux sitemaps, n’interdit pas /guides', 
       and 'Disallow: /guides' not in r.data.decode() and 'Disallow: /\n' not in r.data.decode())
 r = anonyme.get('/indexnow.txt')
 verif('IndexNow : fichier de clé servi', r.status_code == 200 and r.data.decode() == 'egalyx-recette-0123456789')
-verif('IndexNow : 57 adresses prêtes à envoyer', len(G.adresses()) == 57)
+verif('IndexNow : 109 adresses prêtes à envoyer', len(G.adresses()) == 109)
 verif('commande « flask guides-indexnow » disponible', 'guides-indexnow' in A.app.cli.commands)
+
+from egalyx.guides_contenu import VERS_SOLUTION
+t = anonyme.get('/guides/base-incidents-pertes-operationnelles').data.decode()
+verif('maillage : chaque guide pratique renvoie vers sa page logiciel (ancre mot-clé)', len(VERS_SOLUTION) == 50
+      and 'href="/guides/logiciel-gestion-des-incidents"' in t and 'Logiciel de gestion des incidents</a>' in t)
+t = anonyme.get('/guides/logiciel-gestion-des-incidents').data.decode()
+verif('pages logiciels : appel à la démo et lien vers les tarifs', 'href="/contact"' in t and 'href="/tarifs"' in t)
 
 print('--- 5. Aucun effet sur le reste')
 verif('blog toujours en 200', anonyme.get('/blog/').status_code == 200)

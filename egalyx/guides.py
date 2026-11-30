@@ -182,15 +182,15 @@ def _reponse(html, statut=200):
 
 def _contexte():
     return dict(SITE=site(), THEMES=THEMES, ACCUEIL=accueil_site(), google_verif=os.environ.get('EGALYX_GOOGLE_VERIFICATION', ''),
-                bing_verif=os.environ.get('EGALYX_BING_VERIFICATION', ''), annee=date.today().year,
+                bing_verif=os.environ.get('EGALYX_BING_VERIFICATION', ''), annee=date.today().year, ARTICLES_TOTAL=len(ARTICLES),
                 par_theme={c: [a for a in ARTICLES if a['theme'] == c] for c in THEMES}, lecture=lecture)
 
 
 @bp.route('/guides/', strict_slashes=False)
 def accueil():
     nom = 'Guides pratiques : contrôle interne, audit, risques, conformité'
-    desc = ('50 guides pratiques et gratuits pour le contrôle interne, l’audit interne, la gestion des risques et la conformité : '
-            'méthodes, modèles, exemples et FAQ.')
+    desc = (f'{len(ARTICLES)} guides pratiques et gratuits : contrôle interne, audit interne, gestion des risques, conformité, '
+            'modèles, checklists et choix des logiciels.')
     return _reponse(render_template('guides/accueil.html', titre_page=nom, description=desc, canonique='/guides/',
                                     jsonld=jsonld_liste(nom, desc, '/guides/', ARTICLES, [('Accueil', accueil_site()), ('Guides', '/guides/')]),
                                     **_contexte()))
