@@ -2,12 +2,15 @@
 egalyx/apparence.py — PAQUET OPTIONNEL « nouvelle apparence » : classique ou nouvelle, au choix.
 
 Sans ce fichier (et sans templates/egalyx/_apparence.html), Egalyx garde exactement son apparence actuelle.
-Avec lui, SEUL LE SUPER-ADMIN décide (menu du compte → « Apparence ») : classique ou nouvelle pour
+Avec lui, SEUL LE SUPER-ADMIN décide (menu du compte → « Apparence ») : actuelle, harmonisée ou Veille pour
 chaque client. Les utilisateurs et les administrateurs des clients ne voient pas ce réglage.
 EGALYX_APPARENCE=nouvelle|classique fixe la valeur des clients non réglés (classique si absent).
 La nouvelle apparence est une feuille de style ajoutée par-dessus les pages existantes (rien n'est réécrit) :
 tableau de bord sobre (cartes blanches, couleur réservée aux statuts, suppression des barres « Taux » vides),
 en-tête et menu à plat, cartes à bordure fine. Revenir à « classique » rétablit tout immédiatement.
+Interface Veille (25/11/2026) : l'interface actuelle présentée comme le module Veille réglementaire
+(en-tête sobre et tableaux marine sur les listes, bandeau marine liseré or sur les fiches, nuances Audit et
+Contrôle interne), en clair et en sombre : static/css/egalyx-veille.css et static/js/egalyx-veille.js.
 Stockage : client_configurations.preferences['apparence'].
 """
 import os
@@ -18,9 +21,9 @@ from flask_login import current_user
 
 bp = Blueprint('apparence', __name__, url_prefix='/compte/apparence')
 
-CHOIX = ('classique', 'harmonisee')
-LIBELLES = {'classique': 'Interface actuelle', 'harmonisee': 'Interface harmonisée'}
-ALIAS = {'nouvelle': 'harmonisee', 'actuelle': 'classique'}   # « nouvelle » (première version) = interface harmonisée
+CHOIX = ('classique', 'harmonisee', 'veille')
+LIBELLES = {'classique': 'Interface actuelle', 'harmonisee': 'Interface harmonisée', 'veille': 'Interface Veille'}
+ALIAS = {'nouvelle': 'harmonisee', 'actuelle': 'classique', 'prestige': 'veille'}   # « nouvelle » (première version) = interface harmonisée
 CLE_APERCU = 'egalyx_apercu_apparence'                        # aperçu réservé au super admin, pour sa session
 
 
@@ -133,6 +136,41 @@ def apparence_harmonisee():
     return apparence_nouvelle()
 
 
+def apparence_veille():
+    """Interface Veille : l'interface actuelle, présentée comme le module Veille réglementaire
+    (static/css/egalyx-veille.css + static/js/egalyx-veille.js)."""
+    try:
+        if 'egalyx_apparence' not in g:
+            g.egalyx_apparence = apparence_effective()
+        return g.egalyx_apparence == 'veille'
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# Nuances par module de l'Interface Veille (début de l'adresse de la page)
+MODULES_VEILLE = {
+    'audit': ('/audit', '/audits', '/feuille', '/feuilles-travail', '/programme', '/mission', '/constatation',
+              '/recommandation', '/plan-audit', '/univers-audit', '/api/feuille-travail'),
+    'ci': ('/controle-interne', '/c2n', '/campagnes-controle', '/campagne-controle', '/controle', '/dispositif',
+           '/referentiel', '/non-conformite'),
+}
+MOTS_FICHE = {'nouveau', 'nouvelle', 'creer', 'ajouter', 'modifier', 'edit', 'editer', 'form', 'formulaire', 'detail'}
+
+
+def classes_veille(chemin=None):
+    """Classes posées sur <html> : liste ou fiche, et module (audit, contrôle interne)."""
+    chemin = (chemin if chemin is not None else request.path) or '/'
+    morceaux = [m for m in chemin.lower().split('/') if m]
+    fiche = any(m.isdigit() for m in morceaux) or any(m in MOTS_FICHE or m.startswith(('modifier', 'nouve', 'edit'))
+                                                      for m in morceaux)
+    classes = ['ui-v', 'ui-v-detail' if fiche else 'ui-v-liste']
+    for module, prefixes in MODULES_VEILLE.items():
+        if any(chemin.startswith(p) for p in prefixes):
+            classes.append('ui-v-m-' + module)
+            break
+    return ' '.join(classes)
+
+
 def _est_super_admin():
     return bool(getattr(current_user, 'is_authenticated', False) and getattr(current_user, 'is_super_admin', False))
 
@@ -227,6 +265,8 @@ def enregistrer(app):
     exempter_controle_ancien(app, {'apparence.page', 'apparence.apercu'})
     app.jinja_env.globals['apparence_nouvelle'] = apparence_nouvelle
     app.jinja_env.globals['apparence_harmonisee'] = apparence_harmonisee
+    app.jinja_env.globals['apparence_veille'] = apparence_veille
+    app.jinja_env.globals['classes_veille'] = classes_veille
 
     def apercu_apparence():
         from flask import session

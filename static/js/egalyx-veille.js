@@ -1,0 +1,160 @@
+/* egalyx-veille.js — « Interface Veille » (egalyx/apparence.py) : repère l'en-tête de chaque page pour
+   lui donner la présentation du module Veille (titre sobre sur les listes, bandeau marine liseré or sur
+   les fiches), puis vérifie la lisibilité des textes (clair et sombre). Ne modifie aucune donnée. */
+(function () {
+  'use strict';
+  var html = document.documentElement;
+  if (!html.classList.contains('ui-v')) return;
+
+  var EXCLUS = '.card, .fk-card, .pg-carte, .modal, table, .dropdown-menu, .offcanvas, .sidebar, nav.navbar, .toast, form .form-label';
+
+  function estDetail() { return html.classList.contains('ui-v-detail'); }
+
+  /* ---------------------------------------------------------- en-tête de page */
+  function trouverEntete(main) {
+    var connu = main.querySelector('.page-header, .page-header-modern, .pg-entete, .header-section, .page-title-section, .au-tete');
+    if (connu && !connu.closest(EXCLUS) && haut(connu, main) < 420) return connu;
+    var titres = main.querySelectorAll('h1, h2, h3, h4, .h1, .h2, .h3, .h4');
+    for (var i = 0; i < titres.length; i++) {
+      var t = titres[i];
+      if (t.closest(EXCLUS) || !visible(t)) continue;
+      if (haut(t, main) > 420) return null;            // pas d'en-tête en haut de page : on ne touche à rien
+      var bloc = t, n = 0;
+      while (bloc.parentElement && bloc.parentElement !== main && n < 5) {
+        var p = bloc.parentElement;
+        if (p.querySelector('.card, .fk-card, .pg-carte, .pg-kpis, table, form, .nav-tabs')) break;
+        if (p.matches('.container, .container-fluid, .detail-container, main, .main-content, [class*="col-"]')) break;
+        if (p.children.length > 4) break;
+        bloc = p; n++;
+      }
+      return bloc;
+    }
+    return null;
+  }
+  function haut(el, main) { return el.getBoundingClientRect().top - main.getBoundingClientRect().top; }
+  function visible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
+
+  function poserEntete() {
+    var main = document.querySelector('.main-content') || document.querySelector('main');
+    if (!main) return;
+    var tete = trouverEntete(main);
+    if (!tete || tete.classList.contains('v-tete')) return;
+    tete.classList.add('v-tete', estDetail() ? 'v-tete-detail' : 'v-tete-liste');
+    if (estDetail()) {
+      // le fil d'Ariane placé juste au-dessus rejoint le bandeau
+      var avant = tete.previousElementSibling;
+      if (avant && avant.matches('nav[aria-label="breadcrumb"], .breadcrumb, nav.breadcrumb-nav') && !tete.contains(avant)) {
+        tete.insertBefore(avant, tete.firstChild);
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------- lisibilité */
+  function rgb(c) {
+    var m = c && c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
+    return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+  }
+  function lum(c) {
+    var a = [c[0], c[1], c[2]].map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+    return .2126 * a[0] + .7152 * a[1] + .0722 * a[2];
+  }
+  function contraste(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+  function fond(el) {
+    for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+      var s = getComputedStyle(e);
+      if (s.backgroundImage && s.backgroundImage.indexOf('gradient') >= 0) {
+        var m = s.backgroundImage.match(/rgba?\([^)]+\)/g);
+        if (m && m.length) {                              // moyenne des couleurs du dégradé
+          var t = [0, 0, 0]; m.forEach(function (x) { var c = rgb(x); t[0] += c[0]; t[1] += c[1]; t[2] += c[2]; });
+          return [t[0] / m.length, t[1] / m.length, t[2] / m.length, 1];
+        }
+      }
+      var c = rgb(s.backgroundColor);
+      if (c && c[3] > .6) return c;
+    }
+    return html.getAttribute('data-bs-theme') === 'dark' ? [11, 18, 32, 1] : [248, 249, 253, 1];
+  }
+  /* mode sombre : les blocs restés blancs (styles propres à certaines pages) prennent la couleur des cartes */
+  function sombre() { return html.getAttribute('data-bs-theme') === 'dark'; }
+  function assombrir() {
+    if (!sombre()) return;
+    var main = document.querySelector('.main-content');
+    if (!main) return;
+    var tous = main.querySelectorAll('div, section, article, aside, header, footer, ul, li, td, th, a, button, span.input-group-text');
+    var n = Math.min(tous.length, 6000);
+    for (var i = 0; i < n; i++) {
+      var el = tous[i];
+      if (el.closest('.v-tete-detail, .badge, .fk-badge, .progress, .dropdown-menu, svg, canvas, .v-neutre, .modal')) continue;
+      var s = getComputedStyle(el), c = rgb(s.backgroundColor);
+      var estBouton = el.matches('.btn, button, a, [class*="btn"]');
+      if (c && c[3] > .6 && lum(c) > .82 && (!s.backgroundImage || s.backgroundImage === 'none')) {
+        var r = el.getBoundingClientRect();
+        if (estBouton || r.width * r.height > 2500) {
+          el.style.setProperty('background-color', estBouton ? '#16223a' : '#111a2e', 'important');
+          el.setAttribute('data-v-sombre', '1');
+        }
+      }
+      var b = rgb(s.borderTopColor);
+      if (b && parseFloat(s.borderTopWidth) > 0 && lum(b) > .8 && !el.matches('.btn-outline-light')) {
+        el.style.setProperty('border-color', '#24324d', 'important');
+        el.setAttribute('data-v-sombre', '1');
+      }
+    }
+  }
+  function eclaircir() {
+    document.querySelectorAll('[data-v-sombre]').forEach(function (el) {
+      el.style.removeProperty('background-color'); el.style.removeProperty('border-color'); el.removeAttribute('data-v-sombre');
+    });
+  }
+
+  function verifierLisibilite() {
+    var main = document.querySelector('.main-content');
+    if (!main) return;
+    var noeuds = main.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,small,strong,label,td,th,dt,dd,li,a,button,div,.card-title');
+    var n = Math.min(noeuds.length, 5000);
+    for (var i = 0; i < n; i++) {
+      var el = noeuds[i];
+      if (el.closest('.badge, .fk-badge, .dropdown-menu, svg, canvas, .v-neutre') || !el.firstChild) continue;
+      var aTexte = false;
+      for (var k = 0; k < el.childNodes.length; k++) {
+        if (el.childNodes[k].nodeType === 3 && el.childNodes[k].textContent.trim()) { aTexte = true; break; }
+      }
+      if (!aTexte || !visible(el)) continue;
+      var s = getComputedStyle(el), c = rgb(s.color);
+      if (!c) continue;
+      var f = fond(el);
+      if (contraste(c, f) >= 3) continue;
+      var clair = lum(f) < .35;
+      el.style.setProperty('color', clair ? '#f1f5f9' : '#0a1628', 'important');
+      el.style.setProperty('-webkit-text-fill-color', clair ? '#f1f5f9' : '#0a1628', 'important');
+      el.setAttribute('data-v-lisible', '1');
+    }
+  }
+  function effacerCorrections() {
+    document.querySelectorAll('[data-v-lisible]').forEach(function (el) {
+      el.style.removeProperty('color'); el.style.removeProperty('-webkit-text-fill-color'); el.removeAttribute('data-v-lisible');
+    });
+  }
+
+  var attentes = [];
+  function passe() { effacerCorrections(); eclaircir(); assombrir(); verifierLisibilite(); }
+  function relancer() {
+    // egalyx-sombre.js retouche aussi la page après un changement de thème : on repasse derrière lui
+    attentes.forEach(clearTimeout);
+    attentes = [150, 700, 1600].map(function (d) { return setTimeout(passe, d); });
+  }
+
+  function demarrer() {
+    poserEntete();
+    assombrir();
+    verifierLisibilite();
+    // passage clair <-> sombre : on revérifie
+    new MutationObserver(relancer).observe(html, { attributes: true, attributeFilter: ['data-bs-theme'] });
+    // contenus chargés plus tard (onglets, listes filtrées, fenêtres) : revérification légère
+    document.addEventListener('shown.bs.tab', relancer);
+    document.addEventListener('shown.bs.modal', relancer);
+    relancer();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer);
+  else demarrer();
+})();
