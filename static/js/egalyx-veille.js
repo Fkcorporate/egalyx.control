@@ -84,10 +84,17 @@
     var n = Math.min(tous.length, 6000);
     for (var i = 0; i < n; i++) {
       var el = tous[i];
-      if (el.closest('.v-tete-detail, .badge, .fk-badge, .progress, .dropdown-menu, svg, canvas, .v-neutre, .modal')) continue;
+      if (el.hasAttribute('data-v-sombre') || el.closest('.v-tete-detail, .badge, .fk-badge, .progress, .dropdown-menu, svg, canvas, .v-neutre, .modal')) continue;
       var s = getComputedStyle(el), c = rgb(s.backgroundColor);
       var estBouton = el.matches('.btn, button, a, [class*="btn"]');
-      if (c && c[3] > .6 && lum(c) > .82 && (!s.backgroundImage || s.backgroundImage === 'none')) {
+      var degradeClair = false;
+      if (s.backgroundImage && s.backgroundImage.indexOf('gradient') >= 0) {
+        var m = s.backgroundImage.match(/rgba?\([^)]+\)/g) || [], tot = 0;
+        m.forEach(function (x) { tot += lum(rgb(x)); });
+        degradeClair = m.length && tot / m.length > .82;
+        if (degradeClair) { el.style.setProperty('background-image', 'none', 'important'); c = [255, 255, 255, 1]; }
+      }
+      if (c && c[3] > .6 && lum(c) > .82 && (degradeClair || !s.backgroundImage || s.backgroundImage === 'none')) {
         var r = el.getBoundingClientRect();
         if (estBouton || r.width * r.height > 2500) {
           el.style.setProperty('background-color', estBouton ? '#16223a' : '#111a2e', 'important');
@@ -103,30 +110,30 @@
   }
   function eclaircir() {
     document.querySelectorAll('[data-v-sombre]').forEach(function (el) {
-      el.style.removeProperty('background-color'); el.style.removeProperty('border-color'); el.removeAttribute('data-v-sombre');
+      el.style.removeProperty('background-color'); el.style.removeProperty('background-image'); el.style.removeProperty('border-color'); el.removeAttribute('data-v-sombre');
     });
   }
 
   function verifierLisibilite() {
     var main = document.querySelector('.main-content');
     if (!main) return;
-    var noeuds = main.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,small,strong,label,td,th,dt,dd,li,a,button,div,.card-title');
-    var n = Math.min(noeuds.length, 5000);
-    for (var i = 0; i < n; i++) {
-      var el = noeuds[i];
-      if (el.closest('.badge, .fk-badge, .dropdown-menu, svg, canvas, .v-neutre') || !el.firstChild) continue;
-      var aTexte = false;
-      for (var k = 0; k < el.childNodes.length; k++) {
-        if (el.childNodes[k].nodeType === 3 && el.childNodes[k].textContent.trim()) { aTexte = true; break; }
-      }
-      if (!aTexte || !visible(el)) continue;
-      var s = getComputedStyle(el), c = rgb(s.color);
-      if (!c) continue;
+    // parcours des textes eux-mêmes : chaque élément qui porte du texte est vérifié une fois
+    var vus = new Set(), parcours = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, null), t, n = 0;
+    while ((t = parcours.nextNode()) && n < 12000) {
+      if (!t.textContent.trim()) continue;
+      var el = t.parentElement;
+      if (!el || vus.has(el)) continue;
+      vus.add(el); n++;
+      if (el.closest('svg, canvas, script, style, .v-neutre, .navbar-brand-fk') || !visible(el)) continue;
+      var s = getComputedStyle(el);
+      if (s.backgroundClip === 'text' || s.webkitBackgroundClip === 'text') continue;   // texte en dégradé
+      var c = rgb(s.color);
+      if (!c || c[3] < .3) continue;
       var f = fond(el);
       if (contraste(c, f) >= 3) continue;
       var clair = lum(f) < .35;
       el.style.setProperty('color', clair ? '#f1f5f9' : '#0a1628', 'important');
-      el.style.setProperty('-webkit-text-fill-color', clair ? '#f1f5f9' : '#0a1628', 'important');
+      el.style.setProperty('-webkit-text-fill-color', 'currentColor', 'important');
       el.setAttribute('data-v-lisible', '1');
     }
   }
@@ -137,7 +144,14 @@
   }
 
   var attentes = [];
-  function passe() { effacerCorrections(); eclaircir(); assombrir(); verifierLisibilite(); }
+  var themeCorrige = null;
+  function passe() {
+    // corrections effacées seulement si le thème a changé ; sinon on complète (pas de clignotement)
+    var theme = html.getAttribute('data-bs-theme') || 'light';
+    if (themeCorrige !== theme) { effacerCorrections(); eclaircir(); themeCorrige = theme; }
+    assombrir();
+    verifierLisibilite();
+  }
   function relancer() {
     // egalyx-sombre.js retouche aussi la page après un changement de thème : on repasse derrière lui
     attentes.forEach(clearTimeout);
@@ -153,7 +167,15 @@
     // contenus chargés plus tard (onglets, listes filtrées, fenêtres) : revérification légère
     document.addEventListener('shown.bs.tab', relancer);
     document.addEventListener('shown.bs.modal', relancer);
+    document.addEventListener('shown.bs.collapse', relancer);
+    document.addEventListener('shown.bs.dropdown', relancer);
+    // un clic peut afficher un panneau, une ligne, un contenu chargé : revérification juste après
+    var apresClic;
+    document.addEventListener('click', function () { clearTimeout(apresClic); apresClic = setTimeout(passe, 450); }, true);
+    if (window.jQuery) window.jQuery(document).on('draw.dt', function () { setTimeout(passe, 50); });   // tableaux DataTables
     relancer();
+    setTimeout(passe, 3500);
+    window.egxVeille = { verifier: passe };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer);
   else demarrer();
