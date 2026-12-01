@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Interface des clients{% endblock %}
+{% block styles %}{{ pg.styles() }}{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 860px;">
+  {{ pg.entete('Interface des clients', 'fa-palette', 'Réservé au super-admin : pour chaque organisation, l\'interface actuelle, harmonisée ou Veille') }}
+  <div class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <div class="me-auto"><strong>Comparer les trois versions</strong><br>
+      <span class="text-secondary small">Aperçu pour vous seulement, sur toutes les pages : les clients gardent leur réglage.
+      {% if apercu %}En ce moment : <strong>{{ libelles[apercu] }}</strong>.{% endif %}</span></div>
+    {% for v in ['classique', 'harmonisee', 'veille'] %}
+    <form method="post" action="{{ url_for('apparence.apercu', valeur=v) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="suivant" value="{{ url_for('dashboard') }}">
+      <button class="btn btn-sm {{ 'btn-primary' if apercu == v else 'btn-outline-secondary' }}">Voir l'{{ libelles[v]|lower }}</button>
+    </form>
+    {% endfor %}
+    {% if apercu %}<form method="post" action="{{ url_for('apparence.apercu', valeur='aucun') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-link">Arrêter l'aperçu</button></form>{% endif %}
+  </div></div>
+  {% call pg.carte('Interface par client', aide='Interface actuelle : celle d\'origine (tuiles et bandeaux colorés). Interface harmonisée : même outil, mêmes pages, avec une seule écriture partout : fonds clairs, un seul bleu pour les actions, six états reconnaissables (forme et couleur). Interface Veille : l\'interface actuelle présentée comme le module Veille réglementaire (en-têtes marine liserés or, cartes et boutons arrondis), avec une nuance pour l\'Audit et le Contrôle interne. Les utilisateurs du client ne peuvent pas la changer.') %}
+    {% if clients %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Client</th><th>Apparence</th><th></th></tr></thead>
+      <tbody>
+      {% for c in clients %}
+        <tr>
+          <td><strong>{{ c.nom }}</strong>{% if c.reference %} <span class="text-secondary small">{{ c.reference }}</span>{% endif %}</td>
+          <td>
+            <form method="post" class="d-flex gap-2 align-items-center" id="f{{ c.id }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="client_id" value="{{ c.id }}">
+              {% set v = reglages.get(c.id) %}
+              <select class="form-select form-select-sm w-auto" name="apparence" aria-label="Apparence de {{ c.nom }}">
+                <option value="" {% if not v %}selected{% endif %}>Par défaut du serveur ({{ libelles[serveur] }})</option>
+                <option value="classique" {% if v == 'classique' %}selected{% endif %}>Interface actuelle</option>
+                <option value="harmonisee" {% if v == 'harmonisee' %}selected{% endif %}>Interface harmonisée</option>
+                <option value="veille" {% if v == 'veille' %}selected{% endif %}>Interface Veille</option>
+              </select>
+            </form>
+          </td>
+          <td class="text-end"><button class="btn btn-primary btn-sm" form="f{{ c.id }}">Enregistrer</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+      <p class="text-secondary mb-0">Aucun client pour l'instant.</p>
+    {% endif %}
+  {% endcall %}
+  <p class="pg-second small mt-2">Défaut du serveur : <strong>{{ libelles[serveur] }}</strong> (variable EGALYX_APPARENCE sur Render : « classique », « harmonisee » ou « veille », « classique » si absente). Pour voir le rendu, utilisez « Voir comme ce client ».</p>
+</div>
+{% endblock %}
