@@ -1,4 +1,4 @@
-"""Contenu des guides publics (/guides/). Un fichier par lot de 10 articles ; THEMES décrit les rubriques. Lots 6 à 10 : pages « solution »
+"""Contenu des guides publics (/guides/). Un fichier par lot de 10 articles ; THEMES décrit les rubriques. Lots 6 à 10 et 19 : pages « solution »
 (logiciels), modèles et checklists, secteurs — orientées conversion, reliées aux guides pratiques par VERS_SOLUTION.
 
 Format d'un article : dict(slug, theme, titre, h1, description, intro, sections=[(titre H2, texte)], faq=[(question, réponse)],
@@ -16,19 +16,30 @@ from egalyx.guides_contenu.lot7 import ARTICLES as _L7
 from egalyx.guides_contenu.lot8 import ARTICLES as _L8
 from egalyx.guides_contenu.lot9 import ARTICLES as _L9
 from egalyx.guides_contenu.lot10 import ARTICLES as _L10
+from egalyx.guides_contenu.lot11 import ARTICLES as _L11
+from egalyx.guides_contenu.lot12 import ARTICLES as _L12
+from egalyx.guides_contenu.lot13 import ARTICLES as _L13
+from egalyx.guides_contenu.lot14 import ARTICLES as _L14
+from egalyx.guides_contenu.lot15 import ARTICLES as _L15
+from egalyx.guides_contenu.lot16 import ARTICLES as _L16
+from egalyx.guides_contenu.lot17 import ARTICLES as _L17
+from egalyx.guides_contenu.lot18 import ARTICLES as _L18
+from egalyx.guides_contenu.lot19 import ARTICLES as _L19
+from egalyx.guides_contenu.lot20 import ARTICLES as _L20
 
 THEMES = {
-    'logiciels': ('Logiciels et outils', 'Ce qu’un logiciel doit faire pour chaque besoin : incidents, recommandations, KYC, PCA, contrôle permanent, audit, analyse de données.'),
-    'modeles': ('Modèles et checklists', 'Modèles prêts à adapter : matrice risques-contrôles, rapport d’audit, programme de travail, procédures, checklists d’audit.'),
-    'controle-interne': ('Contrôle interne', 'Concevoir, documenter et tester les contrôles : séparation des tâches, COSO, déficiences, échantillons.'),
-    'audit-interne': ('Audit interne', 'Charte, plan fondé sur les risques, papiers de travail, constats et suivi des recommandations.'),
-    'gestion-des-risques': ('Gestion des risques', 'Appétence, cotation, registre, nœud papillon, risque opérationnel, continuité et fraude.'),
-    'conformite': ('Conformité et LCB-FT', 'Approche par les risques, bénéficiaire effectif, PPE, sanctions, anticorruption et alerte.'),
-    'processus-metiers': ('Processus et secteurs', 'Contrôles concrets sur la caisse, les stocks, la paie, les achats, la microfinance et la banque.'),
-    'pilotage': ('Pilotage et outils', 'Tableaux de bord, rapport annuel, analyse de données et audit continu.'),
+    'logiciels': ('Logiciels et outils', 'Ce qu’un logiciel doit faire pour chaque besoin : risques, KRI, incidents, recommandations, conformité, KYC, PCA, contrôle interne, audit, fraude, déploiement.'),
+    'modeles': ('Modèles et checklists', 'Modèles prêts à adapter : cartographie, plan d’action, FRAP, plan d’audit, politiques, chartes, rapport d’audit, checklists d’audit.'),
+    'controle-interne': ('Contrôle interne', 'Concevoir, documenter et tester les contrôles : trois lignes, contrôles clés, habilitations, COSO, RCSA, déficiences, échantillons.'),
+    'audit-interne': ('Audit interne', 'Normes 2024, univers d’audit, plan, réunions, causes racines, types de missions, qualité et suivi des recommandations.'),
+    'gestion-des-risques': ('Gestion des risques', 'Cartographie, ISO 31000, COSO ERM, KRI, appétence, scénarios, risques émergents, crise, continuité et fraude.'),
+    'conformite': ('Conformité et LCB-FT', 'Fonction conformité, KYC, GAFI, UEMOA, données personnelles, anticorruption, enquêtes et alerte.'),
+    'processus-metiers': ('Processus et secteurs', 'Contrôles concrets sur la trésorerie, les ventes, les stocks, la paie, les achats, le crédit et par secteur.'),
+    'pilotage': ('Pilotage et outils', 'Tableaux de bord, reporting au conseil, KPI d’audit, GRC intégrée, IA, analyse de données et audit continu.'),
 }
 
-ARTICLES = _L1 + _L2 + _L3 + _L4 + _L5 + _L6 + _L7 + _L8 + _L9 + _L10
+ARTICLES = (_L1 + _L2 + _L3 + _L4 + _L5 + _L6 + _L7 + _L8 + _L9 + _L10
+            + _L11 + _L12 + _L13 + _L14 + _L15 + _L16 + _L17 + _L18 + _L19 + _L20)
 
 # Maillage vers les pages « solution » : chaque guide pratique renvoie vers la page logiciel de son sujet (ancre = mot-clé).
 VERS_SOLUTION = {
