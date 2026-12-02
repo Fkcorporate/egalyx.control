@@ -14,9 +14,9 @@ from flask_login import current_user, login_required
 
 from egalyx.commun import a_permission, client_id_courant, est_super_admin
 
-LIBELLE_RESP = {'pays': 'Responsable pays', 'pole': 'Responsable du pôle', 'direction': 'Directeur·rice',
+LIBELLE_RESP = {'gouvernance': 'Responsable', 'pays': 'Responsable pays', 'pole': 'Responsable du pôle', 'direction': 'Directeur·rice',
                 'service': 'Chef·fe de service', 'organisation': 'Direction générale'}
-COULEUR = {'organisation': '#0f172a', 'pays': '#0f766e', 'pole': '#4f46e5', 'direction': '#1e3a8a', 'service': '#0284c7'}
+COULEUR = {'gouvernance': '#b7791f', 'organisation': '#0f172a', 'pays': '#0f766e', 'pole': '#4f46e5', 'direction': '#1e3a8a', 'service': '#0284c7'}
 
 
 def _actifs(q, cls):
@@ -144,15 +144,67 @@ def construire(cid):
         return n
     # Les directions rattachées directement à l'organisation (direction générale…) viennent en premier
     racine['enfants'].sort(key=lambda e: {'direction': 0, 'pole': 1, 'pays': 2}.get(e['type'], 3))
+    _inserer_gouvernance(cid, racine, noeuds, gens)
     cumuler(racine)
 
-    tete = [n for n in noeuds.values() if n['type'] in ('pole', 'direction', 'service')]
+    tete = [n for n in noeuds.values() if n['type'] in ('pole', 'direction', 'service')]   # (la gouvernance n'entre pas dans l'encadrement)
     pourvus = [n for n in tete if n['responsable']]
     stats = {'pays': len(pays), 'poles': len(poles), 'directions': len(directions), 'services': len(services),
              'collaborateurs': len(gens), 'rattaches': len(gens) - len(sans_rattachement),
              'postes': len(tete), 'pourvus': len(pourvus), 'vacants': len(tete) - len(pourvus),
              'encadrement': round(100 * len(pourvus) / len(tete)) if tete else 0}
     return racine, stats, sans_rattachement, noeuds
+
+
+def _inserer_gouvernance(cid, racine, noeuds, gens):
+    """Niveau de gouvernance (egalyx/organigramme_gouvernance.py) inséré entre l'organisation et ses entités :
+    organisation → Conseil d'administration → Direction générale (+ fonctions rattachées à ses côtés) → pays / pôles /
+    directions. Rien ne change si le réglage est désactivé."""
+    try:
+        from egalyx import organigramme_gouvernance as og
+        gv = og.lire(cid)
+    except Exception:  # noqa: BLE001
+        return
+    if not og.visible(gv):
+        return
+    par_nom = {}
+    for u in gens:
+        for cle in (getattr(u, 'nom_affiche', None), u.username):
+            if cle:
+                par_nom.setdefault(cle.strip().lower(), u)
+
+    def responsable(nom, titre):
+        nom = (nom or '').strip()
+        if not nom:
+            return None
+        u = par_nom.get(nom.lower())
+        if u is not None:                      # nom d'un utilisateur : sa photo, son e-mail
+            return dict(_personne(u), poste=titre or getattr(u, 'fonction', None))
+        mots = [m for m in nom.replace('.', ' ').split() if m]
+        return {'id': None, 'nom': nom, 'email': None, 'photo': None, 'compte': False, 'poste': titre or None,
+                'initiales': ''.join(m[0] for m in mots[:2]).upper() or '?'}
+
+    def fonctions(liste):
+        return [{'intitule': f['intitule'], 'responsable': responsable(f['responsable'], None)} for f in liste]
+
+    gauche, droite = fonctions(gv['gauche']), fonctions(gv['droite'])
+    resume = ', '.join(f['intitule'] + (f' ({f["responsable"]["nom"]})' if f['responsable'] else '') for f in gauche + droite)
+    if not gv['niveaux']:                       # fonctions rattachées directement à l'organisation
+        racine['gauche'], racine['droite'] = gauche, droite
+        return
+    enfants, parent = racine['enfants'], racine
+    for i, niv in enumerate(gv['niveaux']):
+        n = {'cle': f'gouvernance-{i}', 'type': 'gouvernance', 'id': None, 'nom': niv['intitule'],
+             'description': (f'{resume}.' if i == gv['rattache_a'] and resume else ''),
+             'responsable': responsable(niv['responsable'], niv['fonction']), 'role': niv['fonction'] or 'Responsable',
+             'couleur': COULEUR['gouvernance'], 'style': niv['style'], 'enfants': [], 'membres': [], 'equipe': [],
+             'cartos': [], 'nb_risques': 0, 'gauche': [], 'droite': []}
+        if i == gv['rattache_a']:
+            n['gauche'], n['droite'] = gauche, droite
+        noeuds[n['cle']] = n
+        parent['enfants'] = [n]
+        parent = n
+    parent['enfants'] = enfants
 
 
 def _liens(n, peut_gerer):
@@ -174,6 +226,8 @@ def _liens(n, peut_gerer):
                   ('Ajouter un service', u('nouveau_service', direction_id=i), 'fa-plus')]
         elif t == 'service':
             l += [('Modifier', u('modifier_service', service_id=i), 'fa-pen')]
+        elif t == 'gouvernance':
+            l += [('Modifier la gouvernance', u('configurer_organigramme'), 'fa-pen')]
         elif t == 'organisation':
             l += [('Ajouter une direction', u('nouvelle_direction'), 'fa-plus'), ('Ajouter un pôle', u('nouveau_pole'), 'fa-plus'),
                   ('Logo et nom', u('configurer_organigramme'), 'fa-image')]
@@ -206,6 +260,7 @@ def page():
         }
     return render_template('egalyx/organigramme.html', racine=racine, stats=stats, sans_rattachement=sans,
                            details=details, peut_gerer=peut_gerer,
+                           gouvernance_visible=any(n['type'] == 'gouvernance' for n in noeuds.values()) or bool(racine.get('gauche') or racine.get('droite')),
                            url_utilisateurs=_url_ok('client_admin_utilisateurs') if a_permission('can_manage_users', 'can_view_users_list') else None,
                            url_pdf=_url_ok('admin_organigramme_pdf'),
                            url_config=_url_ok('configurer_organigramme'),

@@ -5,6 +5,7 @@ from types import SimpleNamespace as N
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
+sys.path.insert(0, os.path.join(RACINE, 'tests', 'stubs'))
 
 from egalyx import organigramme_gouvernance as og  # noqa: E402
 
@@ -51,3 +52,25 @@ def test_groupes_poles():
         ('Exploitation', ['Production']), ('Support', ['DRH', 'DAF']), (None, ['DSI'])]
     assert og.groupes_poles(d, og.normaliser({'actif': True})) == []            # option coupée
     assert og.groupes_poles([N(nom='X', pole=None)], r) == []                    # aucun pôle : affichage habituel
+
+
+def test_arbre_gouvernance_inseree_entre_organisation_et_entites(monkeypatch):
+    from egalyx import organigramme_structure as st
+    r = og.normaliser({'actif': True, 'rattache_a': 1,
+                       'niveaux': [{'intitule': "Conseil d'administration", 'style': 'contour'},
+                                   {'intitule': 'Direction générale', 'responsable': 'K. Kouakou', 'fonction': 'DG'}],
+                       'gauche': [{'intitule': 'Audit interne', 'responsable': 'A. Koné'}]})
+    monkeypatch.setattr(og, 'lire', lambda cid=None: r)
+    enfants = [{'cle': 'pole-1', 'type': 'pole'}, {'cle': 'direction-2', 'type': 'direction'}]
+    racine, noeuds = {'cle': 'organisation-0', 'type': 'organisation', 'enfants': list(enfants)}, {}
+    st._inserer_gouvernance(1, racine, noeuds, [])
+    ca = racine['enfants'][0]
+    dg = ca['enfants'][0]
+    assert (ca['nom'], ca['style'], dg['nom']) == ("Conseil d'administration", 'contour', 'Direction générale')
+    assert dg['enfants'] == enfants and dg['responsable']['nom'] == 'K. Kouakou' and dg['responsable']['poste'] == 'DG'
+    assert [f['intitule'] for f in dg['gauche']] == ['Audit interne'] and ca['gauche'] == []
+    # désactivé : l'arbre ne change pas
+    monkeypatch.setattr(og, 'lire', lambda cid=None: og.normaliser({}))
+    racine2 = {'cle': 'organisation-0', 'type': 'organisation', 'enfants': list(enfants)}
+    st._inserer_gouvernance(1, racine2, {}, [])
+    assert racine2['enfants'] == enfants
