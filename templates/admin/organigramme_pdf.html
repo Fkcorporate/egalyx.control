@@ -832,8 +832,13 @@
     
     <div class="section-title-elegant">Structure hiérarchique</div>
     
-    <div class="org-grid-elegant">
-        {% for direction in directions %}
+    {% import 'admin/_organigramme_gouvernance.html' as og with context %}
+    {% set gv = orga_gouvernance(config.client_id if config and config.client_id else None) if orga_gouvernance is defined else {'actif': False} %}
+    {% set gv_visible = orga_gouvernance_visible(gv) if orga_gouvernance_visible is defined else False %}
+    {% set groupes = orga_groupes_poles(directions, gv) if orga_groupes_poles is defined else [] %}
+    {% if gv_visible or groupes %}{{ og.css_pdf() }}{% endif %}
+    {% if gv_visible %}{{ og.sommet_pdf(gv, config, rp.logo or (url_for('serve_upload', filename=config.logo_entreprise, _external=True) if config and config.logo_entreprise else None)) }}{% endif %}
+    {% macro carte_direction(direction) %}
         {% set active_services = direction.services|selectattr('is_active')|list %}
         <div class="direction-card-elegant keep-together">
             <div class="direction-header-elegant">
@@ -924,8 +929,19 @@
                 </div>
             </div>
         </div>
-        {% endfor %}
+    {% endmacro %}
+    {% if groupes %}
+    {% for pole, dirs in groupes %}
+    {{ og.bande_pole_pdf(pole, dirs|length, gv) }}
+    <div class="org-grid-elegant">
+        {% for direction in dirs %}{{ carte_direction(direction) }}{% endfor %}
     </div>
+    {% endfor %}
+    {% else %}
+    <div class="org-grid-elegant">
+        {% for direction in directions %}{{ carte_direction(direction) }}{% endfor %}
+    </div>
+    {% endif %}
 
     <!-- STATISTIQUES -->
     <div class="page-break"></div>

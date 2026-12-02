@@ -45500,6 +45500,14 @@ def configurer_organigramme():
                 else:
                     flash('❌ Extension non autorisée. Utilisez: PNG, JPG, JPEG, GIF, SVG', 'error')
         
+        # niveau de gouvernance (CA, DG, fonctions rattachées, pôles en rangée) — egalyx/organigramme_gouvernance.py
+        if any(k.startswith(('gouv_', 'niveau_intitule_')) for k in request.form.keys()):
+            try:
+                from egalyx.organigramme_gouvernance import enregistrer_reglage as _gouv_enregistrer
+                _gouv_enregistrer(config.client_id or current_user.client_id, request.form)
+            except Exception as e:  # noqa: BLE001
+                _journal(f"⚠️ Organigramme : niveau de gouvernance non enregistré : {e}")
+        
         db.session.commit()
         flash('Configuration mise à jour', 'success')
         return redirect(url_for('admin_organigramme'))

@@ -751,8 +751,11 @@
     <!-- ========================================== -->
     <!-- ===== ORGANIGRAMME ===== -->
     <!-- ========================================== -->
-    <div class="org-grid" id="organigrammeContainer">
-        {% for direction in directions %}
+    {% import 'admin/_organigramme_gouvernance.html' as og with context %}
+    {% set gv = orga_gouvernance(config.client_id if config and config.client_id else None) if orga_gouvernance is defined else {'actif': False} %}
+    {% set gv_visible = orga_gouvernance_visible(gv) if orga_gouvernance_visible is defined else False %}
+    {% set groupes = orga_groupes_poles(directions, gv) if orga_groupes_poles is defined else [] %}
+    {% macro carte_direction(direction) %}
         {% set active_services = direction.services|selectattr('is_active')|list %}
         <div class="direction-card" 
              data-direction="{{ direction.nom }}"
@@ -868,7 +871,24 @@
                 </div>
             </div>
         </div>
+    {% endmacro %}
+    {% if gv_visible or groupes %}{{ og.css() }}{% endif %}
+    <div id="organigrammeContainer" class="org-zone" style="{% if config %}--og-c1: {{ config.couleur_primaire or '#1a2a5e' }}; --og-c2: {{ config.couleur_secondaire or '#c9a227' }};{% endif %}">
+        {% if gv_visible %}{{ og.sommet(gv, config) }}{% endif %}
+        {% if groupes %}
+        {% for pole, dirs in groupes %}
+        <div class="og-pole{% if not pole %} og-pole-direct{% endif %}">
+            {{ og.bande_pole(pole, dirs|length, gv) }}
+            <div class="org-grid">
+                {% for direction in dirs %}{{ carte_direction(direction) }}{% endfor %}
+            </div>
+        </div>
         {% endfor %}
+        {% else %}
+        <div class="org-grid">
+            {% for direction in directions %}{{ carte_direction(direction) }}{% endfor %}
+        </div>
+        {% endif %}
     </div>
 
     <!-- Pied de page -->
@@ -908,6 +928,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 card.style.display = matches ? 'block' : 'none';
                 if (matches) visibleCount++;
             });
+            majRangeesPoles();
             
             if (resultCount) {
                 const total = cards.length;
@@ -918,6 +939,14 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 let activeFilter = 'all';
+
+// rangées de pôle : masquées si aucune de leurs directions ne correspond au filtre / à la recherche
+function majRangeesPoles() {
+    document.querySelectorAll('#organigrammeContainer .og-pole').forEach(function (r) {
+        const visibles = Array.from(r.querySelectorAll('.direction-card')).some(c => c.style.display !== 'none');
+        r.style.display = visibles ? '' : 'none';
+    });
+}
 
 function filterOrganigramme(type) {
     activeFilter = type;
@@ -941,6 +970,7 @@ function filterOrganigramme(type) {
         card.style.display = show ? 'block' : 'none';
         if (show) visibleCount++;
     });
+    majRangeesPoles();
     
     if (resultCount) {
         const total = cards.length;

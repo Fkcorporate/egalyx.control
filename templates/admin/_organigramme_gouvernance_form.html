@@ -1,0 +1,164 @@
+{# Personnaliser l'organigramme > Niveau de gouvernance (egalyx/organigramme_gouvernance.py) — inclus dans config_organigramme.html #}
+{% import 'admin/_organigramme_gouvernance.html' as og with context %}
+{% set gv = orga_gouvernance(config.client_id if config and config.client_id else None) %}
+{% set MX = orga_gouv_max %}
+{% set EX = orga_gouv_exemples %}
+{{ og.css() }}
+<style>
+  .gv-bloc { border: 1px solid var(--bs-border-color, #e2e8f0); border-radius: 14px; padding: 1.1rem 1.2rem; background: var(--bs-body-bg, #fff); }
+  .gv-ligne { display: grid; grid-template-columns: 34px minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) 130px 120px; gap: .5rem; align-items: center; }
+  .gv-ligne + .gv-ligne { margin-top: .5rem; }
+  .gv-num { width: 28px; height: 28px; border-radius: 50%; background: var(--bs-secondary-bg, #f2f4f7); display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: .8rem; color: var(--bs-secondary-color, #475467); }
+  .gv-entete { font-size: .72rem; text-transform: uppercase; letter-spacing: .6px; color: var(--bs-secondary-color, #667085); font-weight: 600; }
+  .gv-cote { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .45rem; }
+  .gv-cote + .gv-cote { margin-top: .45rem; }
+  .gv-apercu { border: 1px dashed var(--bs-border-color, #d0d5dd); border-radius: 14px; padding: 1.2rem 1rem .4rem; background: var(--bs-tertiary-bg, #f8fafc); overflow-x: auto; }
+  .gv-apercu .og-sommet { min-width: 760px; }
+  .gv-desactive { opacity: .45; pointer-events: none; filter: grayscale(.4); }
+  .gv-radio { font-size: .78rem; white-space: nowrap; }
+  @media (max-width: 991px) { .gv-ligne { grid-template-columns: 1fr; } .gv-entete-ligne { display: none; } .gv-cote { grid-template-columns: 1fr; } }
+</style>
+
+<div class="mb-5" id="gvSection">
+  <h6 class="text-uppercase fw-bold text-primary mb-1"><i class="fas fa-sitemap me-2"></i>Niveau de gouvernance</h6>
+  <p class="text-muted small mb-3">Blocs affichés entre le nom de l'entreprise et les directions : Conseil d'administration, Direction générale,
+    fonctions rattachées (Audit interne, Secrétariat général…), et regroupement des directions par pôle. Visible à l'écran, à l'impression,
+    dans l'export PNG et dans le PDF.</p>
+
+  <div class="form-check form-switch mb-3">
+    <input class="form-check-input" type="checkbox" role="switch" id="gv_actif" name="gouv_actif" value="1" {% if gv.actif %}checked{% endif %}>
+    <label class="form-check-label fw-semibold" for="gv_actif">Afficher le niveau de gouvernance dans l'organigramme</label>
+  </div>
+
+  <div id="gvCorps" class="{% if not gv.actif %}gv-desactive{% endif %}">
+    <!-- NIVEAUX -->
+    <div class="gv-bloc mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="fw-semibold"><i class="fas fa-layer-group me-2 text-primary"></i>Niveaux (de haut en bas, {{ MX.niveaux }} au plus)</div>
+        <small class="text-muted">Laissez l'intitulé vide pour ne pas afficher un niveau</small>
+      </div>
+      <div class="gv-ligne gv-entete-ligne">
+        <span></span><span class="gv-entete">Intitulé du bloc</span><span class="gv-entete">Responsable</span><span class="gv-entete">Titre du responsable</span>
+        <span class="gv-entete">Style</span><span class="gv-entete" title="Niveau à côté duquel s'affichent les fonctions rattachées">Fonctions à côté</span>
+      </div>
+      {% for i in range(1, MX.niveaux + 1) %}
+      {% set n = gv.niveaux[i - 1] if gv.niveaux|length >= i else {} %}
+      {% set exemple = EX.niveaux[i - 1] if EX.niveaux|length >= i else {} %}
+      <div class="gv-ligne" data-gv-niveau="{{ i }}">
+        <span class="gv-num">{{ i }}</span>
+        <input type="text" class="form-control" name="niveau_intitule_{{ i }}" value="{{ n.intitule or '' }}" maxlength="80" list="gvListeNiveaux"
+               placeholder="Ex. : {{ exemple.intitule or 'Comité de direction' }}">
+        <input type="text" class="form-control" name="niveau_responsable_{{ i }}" value="{{ n.responsable or '' }}" maxlength="80" list="gvListeNoms" placeholder="Nom (facultatif)">
+        <input type="text" class="form-control" name="niveau_fonction_{{ i }}" value="{{ n.fonction or '' }}" maxlength="80"
+               placeholder="{{ exemple.fonction or 'Titre (facultatif)' }}">
+        <select class="form-select" name="niveau_style_{{ i }}">
+          <option value="plein" {% if (n.style or exemple.style or 'plein') == 'plein' %}selected{% endif %}>Plein</option>
+          <option value="contour" {% if (n.style or exemple.style) == 'contour' %}selected{% endif %}>Contour</option>
+        </select>
+        <label class="gv-radio"><input type="radio" class="form-check-input me-1" name="gouv_rattache_a" value="{{ i - 1 }}"
+               {% if (gv.niveaux and gv.rattache_a == i - 1) or (not gv.niveaux and i == 2) %}checked{% endif %}> ce niveau</label>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- FONCTIONS RATTACHÉES -->
+    <div class="row g-3 mb-3">
+      {% for cote, titre, icone in [('gauche', 'Fonctions rattachées à gauche', 'fa-arrow-left'), ('droite', 'Fonctions rattachées à droite', 'fa-arrow-right')] %}
+      <div class="col-lg-6">
+        <div class="gv-bloc h-100">
+          <div class="fw-semibold mb-2"><i class="fas {{ icone }} me-2 text-primary"></i>{{ titre }} <small class="text-muted fw-normal">({{ MX.rattachees }} au plus)</small></div>
+          {% for i in range(1, MX.rattachees + 1) %}
+          {% set f = gv[cote][i - 1] if gv[cote]|length >= i else {} %}
+          <div class="gv-cote">
+            <input type="text" class="form-control form-control-sm" name="{{ cote }}_intitule_{{ i }}" value="{{ f.intitule or '' }}" maxlength="80" list="gvListeFonctions"
+                   placeholder="{{ ('Ex. : ' ~ EX.rattachees[0 if cote == 'gauche' else 3]) if i == 1 else 'Fonction (facultatif)' }}">
+            <input type="text" class="form-control form-control-sm" name="{{ cote }}_responsable_{{ i }}" value="{{ f.responsable or '' }}" maxlength="80" list="gvListeNoms" placeholder="Responsable (facultatif)">
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="gv_poles" name="gouv_poles" value="1" {% if gv.poles_en_rangee %}checked{% endif %}>
+      <label class="form-check-label" for="gv_poles"><b>Regrouper les directions par pôle / filiale</b>
+        <span class="text-muted small d-block">Chaque pôle devient une rangée avec ses directions en dessous (au lieu d'une étiquette sur chaque direction).
+          Les directions sans pôle sont affichées en dernier, « rattachées directement ».</span></label>
+    </div>
+
+    <!-- APERÇU -->
+    <div class="fw-semibold mb-2"><i class="fas fa-eye me-2 text-primary"></i>Aperçu</div>
+    <div class="gv-apercu" id="gvApercu">{{ og.sommet(gv, config) }}</div>
+  </div>
+
+  <datalist id="gvListeNiveaux">
+    {% for n in EX.niveaux %}<option value="{{ n.intitule }}">{% endfor %}
+    <option value="Comité exécutif"><option value="Présidence"><option value="Direction générale adjointe"><option value="Comité d'audit">
+  </datalist>
+  <datalist id="gvListeFonctions">{% for f in EX.rattachees %}<option value="{{ f }}">{% endfor %}</datalist>
+  <datalist id="gvListeNoms">{% for nom in orga_noms_utilisateurs(config.client_id if config else None) %}<option value="{{ nom }}">{% endfor %}</datalist>
+</div>
+
+<script>
+(function () {
+  const section = document.getElementById('gvSection');
+  if (!section) return;
+  const MAXN = {{ MX.niveaux }}, MAXR = {{ MX.rattachees }};
+  const champ = n => section.querySelector('[name="' + n + '"]');
+  const val = n => ((champ(n) || {}).value || '').trim();
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  function pile(liste, cote) {
+    if (!liste.length) return '';
+    return '<div class="og-pile og-pile-' + cote + (liste.length > 1 ? ' og-pile-multi' : '') + '">' + liste.map(f =>
+      '<div class="og-fonction"><div class="og-fonction-nom">' + esc(f.intitule) + '</div>' +
+      (f.responsable ? '<div class="og-fonction-resp"><i class="fas fa-user"></i>' + esc(f.responsable) + '</div>' : '') + '</div>').join('') + '</div>';
+  }
+  function fonctions(cote) {
+    const r = [];
+    for (let i = 1; i <= MAXR; i++) { const t = val(cote + '_intitule_' + i); if (t) r.push({intitule: t, responsable: val(cote + '_responsable_' + i)}); }
+    return r;
+  }
+  function apercu() {
+    const zone = document.getElementById('gvApercu');
+    const sommet = zone && zone.querySelector('.og-sommet');
+    if (!sommet) return;
+    const niveaux = [];
+    let idx = -1;
+    const coche = section.querySelector('[name="gouv_rattache_a"]:checked');
+    for (let i = 1; i <= MAXN; i++) {
+      const t = val('niveau_intitule_' + i);
+      if (!t) continue;
+      if (coche && +coche.value === i - 1) idx = niveaux.length;
+      niveaux.push({intitule: t, responsable: val('niveau_responsable_' + i), fonction: val('niveau_fonction_' + i), style: val('niveau_style_' + i) || 'plein'});
+    }
+    if (idx < 0) idx = niveaux.length - 1;
+    const g = fonctions('gauche'), d = fonctions('droite');
+    const entreprise = sommet.querySelector('.og-rangee');            // la rangée « entreprise » est gardée telle quelle (logo)
+    const nomSaisi = (document.querySelector('input[name="nom_entreprise"]') || {}).value;
+    if (nomSaisi) { const n = entreprise.querySelector('.og-ent-nom'); if (n) n.textContent = nomSaisi; }
+    entreprise.querySelector('.og-gauche').innerHTML = niveaux.length ? '' : pile(g, 'gauche');
+    entreprise.querySelector('.og-droite').innerHTML = niveaux.length ? '' : pile(d, 'droite');
+    let html = '';
+    niveaux.forEach((n, k) => {
+      html += '<div class="og-lien"></div><div class="og-rangee"><div class="og-cote og-gauche">' + (k === idx ? pile(g, 'gauche') : '') + '</div>' +
+        '<div class="og-niveau og-' + (n.style === 'contour' ? 'contour' : 'plein') + '"><div class="og-niv-intitule">' + esc(n.intitule) + '</div>' +
+        ((n.responsable || n.fonction) ? '<div class="og-niv-pers"><i class="fas fa-user-tie"></i><div>' + (n.responsable ? '<b>' + esc(n.responsable) + '</b>' : '') +
+          (n.fonction ? '<small>' + esc(n.fonction) + '</small>' : '') + '</div></div>' : '') + '</div>' +
+        '<div class="og-cote og-droite">' + (k === idx ? pile(d, 'droite') : '') + '</div></div>';
+    });
+    html += '<div class="og-lien"></div><div class="og-fourche"></div>';
+    while (entreprise.nextSibling) sommet.removeChild(entreprise.nextSibling);
+    entreprise.insertAdjacentHTML('afterend', html);
+    const c1 = (document.querySelector('input[name="couleur_primaire"]') || {}).value, c2 = (document.querySelector('input[name="couleur_secondaire"]') || {}).value;
+    if (/^#[0-9a-f]{6}$/i.test(c1 || '')) sommet.style.setProperty('--og-c1', c1);
+    if (/^#[0-9a-f]{6}$/i.test(c2 || '')) sommet.style.setProperty('--og-c2', c2);
+  }
+  document.getElementById('gv_actif').addEventListener('change', function () { document.getElementById('gvCorps').classList.toggle('gv-desactive', !this.checked); });
+  document.getElementById('configForm').addEventListener('input', apercu);
+  document.getElementById('configForm').addEventListener('change', apercu);
+  apercu();
+})();
+</script>

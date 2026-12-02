@@ -1,0 +1,252 @@
+{#
+  Organigramme : niveau de gouvernance entre l'entreprise et les directions (egalyx/organigramme_gouvernance.py)
+  - css() / sommet(gv, config)          : écran (et donc impression / export PNG)
+  - bande_pole(pole, nb, gv)             : titre d'une rangée de pôle (écran)
+  - css_pdf() / sommet_pdf(gv, config, logo_src) / bande_pole_pdf(pole, nb, gv) : export PDF (WeasyPrint : tableaux)
+#}
+
+{% macro _couleurs(config) -%}
+--og-c1: {{ (config.couleur_primaire if config and config.couleur_primaire else '#1a2a5e') }};
+--og-c2: {{ (config.couleur_secondaire if config and config.couleur_secondaire else '#c9a227') }};
+{%- endmacro %}
+
+{% macro _initiales(nom) -%}
+{%- set mots = (nom or 'E').replace("'", ' ').replace('’', ' ').split() -%}
+{%- if mots|length > 1 %}{{ (mots[0][:1] ~ mots[1][:1])|upper }}{% else %}{{ (mots[0][:2] if mots else 'E')|upper }}{% endif -%}
+{%- endmacro %}
+
+{% macro _pile(fonctions, cote) %}
+<div class="og-pile og-pile-{{ cote }}{% if fonctions|length > 1 %} og-pile-multi{% endif %}">
+  {% for f in fonctions %}
+  <div class="og-fonction">
+    <div class="og-fonction-nom">{{ f.intitule }}</div>
+    {% if f.responsable %}<div class="og-fonction-resp"><i class="fas fa-user"></i>{{ f.responsable }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro css() %}
+<style>
+  .og-sommet { --og-ligne: #9aa6bd; margin: .25rem 0 0; position: relative; }
+  .og-rangee { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px) minmax(0, 1fr); align-items: center; }
+  .og-cote { display: flex; align-items: center; min-width: 0; position: relative; height: 100%; }
+  .og-gauche { justify-content: flex-end; }
+  .og-droite { justify-content: flex-start; }
+  .og-lien { width: 0; height: 26px; border-left: 2px solid var(--og-ligne); margin: 0 auto; }
+
+  /* entreprise */
+  .og-entreprise { display: flex; align-items: center; gap: .85rem; justify-content: center; padding: .9rem 1.2rem;
+    background: var(--card-bg, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(16, 24, 40, .07); border-top: 4px solid var(--og-c2); text-align: left; }
+  .og-entreprise img { max-height: 46px; max-width: 120px; object-fit: contain; }
+  .og-monogramme { width: 46px; height: 46px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--og-c1); color: #fff; font-weight: 800; letter-spacing: .5px; flex: 0 0 auto; }
+  .og-ent-nom { font-weight: 800; font-size: 1.15rem; color: var(--og-c1); line-height: 1.15; letter-spacing: -.2px; }
+  .og-ent-sous { font-size: .72rem; text-transform: uppercase; letter-spacing: 1.2px; color: var(--gray, #667085); margin-top: 2px; }
+
+  /* niveaux */
+  .og-niveau { border-radius: 14px; padding: .8rem 1.1rem; text-align: center; position: relative; }
+  .og-plein { background: linear-gradient(135deg, var(--og-c1), color-mix(in srgb, var(--og-c1) 72%, #000)); color: #fff;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--og-c1) 28%, transparent); }
+  .og-contour { background: var(--card-bg, #fff); border: 2px solid var(--og-c1); color: var(--og-c1); }
+  .og-niv-intitule { font-weight: 800; font-size: 1rem; letter-spacing: .2px; text-transform: uppercase; }
+  .og-niv-pers { display: inline-flex; align-items: center; gap: .55rem; margin-top: .45rem; padding: .3rem .75rem .3rem .4rem; border-radius: 999px;
+    text-align: left; font-size: .82rem; }
+  .og-plein .og-niv-pers { background: rgba(255, 255, 255, .14); }
+  .og-contour .og-niv-pers { background: color-mix(in srgb, var(--og-c1) 8%, transparent); }
+  .og-niv-pers > i { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem;
+    background: var(--og-c2); color: #fff; flex: 0 0 auto; }
+  .og-niv-pers b { display: block; font-weight: 700; line-height: 1.1; }
+  .og-niv-pers small { display: block; opacity: .85; font-size: .72rem; line-height: 1.2; }
+
+  /* fonctions rattachées (trait pointillé = rattachement fonctionnel) */
+  .og-pile { display: flex; flex-direction: column; gap: .5rem; position: relative; max-width: 250px; width: 100%; }
+  .og-pile-gauche { margin-right: 26px; }
+  .og-pile-droite { margin-left: 26px; }
+  .og-pile-multi.og-pile-gauche { padding-right: 16px; }
+  .og-pile-multi.og-pile-droite { padding-left: 16px; }
+  .og-pile-multi.og-pile-gauche::before, .og-pile-multi.og-pile-droite::before { content: ''; position: absolute; top: 24px; bottom: 24px; border-left: 2px dashed var(--og-ligne); }
+  .og-pile-gauche::before { right: 0; }
+  .og-pile-droite::before { left: 0; }
+  .og-pile-gauche::after, .og-pile-droite::after { content: ''; position: absolute; top: 50%; width: 26px; border-top: 2px dashed var(--og-ligne); }
+  .og-pile-gauche::after { right: -26px; }
+  .og-pile-droite::after { left: -26px; }
+  .og-fonction { position: relative; background: var(--card-bg, #fff); border: 1px solid var(--border, #e2e8f0); border-left: 4px solid var(--og-c2);
+    border-radius: 10px; padding: .45rem .7rem; min-height: 48px; display: flex; flex-direction: column; justify-content: center;
+    box-shadow: 0 2px 8px rgba(16, 24, 40, .05); }
+  .og-pile-droite .og-fonction { border-left: 1px solid var(--border, #e2e8f0); border-right: 4px solid var(--og-c2); }
+  .og-pile-multi.og-pile-gauche .og-fonction::after, .og-pile-multi.og-pile-droite .og-fonction::after { content: ''; position: absolute; top: 50%; width: 16px; border-top: 2px dashed var(--og-ligne); }
+  .og-pile-multi.og-pile-gauche .og-fonction::after { right: -16px; }
+  .og-pile-multi.og-pile-droite .og-fonction::after { left: -16px; }
+  .og-fonction-nom { font-weight: 700; font-size: .84rem; color: var(--text-primary, #101828); line-height: 1.2; }
+  .og-fonction-resp { font-size: .74rem; color: var(--gray, #667085); margin-top: 2px; }
+  .og-fonction-resp i { margin-right: .35rem; color: var(--og-c2); font-size: .68rem; }
+
+  /* descente vers les directions */
+  .og-fourche { height: 16px; margin: 0 6%; border: 2px solid var(--og-ligne); border-bottom: 0; border-radius: 12px 12px 0 0; margin-bottom: 1.1rem; }
+
+  /* pôles en rangée */
+  .og-pole + .og-pole { margin-top: 1.6rem; }
+  .og-pole-bande { --og-p: var(--og-c1); display: flex; align-items: center; gap: .8rem; padding: .65rem 1rem; margin-bottom: 1rem;
+    border-radius: 12px; background: color-mix(in srgb, var(--og-p) 9%, var(--card-bg, #fff)); border: 1px solid color-mix(in srgb, var(--og-p) 30%, transparent);
+    border-left: 5px solid var(--og-p); }
+  .og-pole-icone { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--og-p); color: #fff; flex: 0 0 auto; }
+  .og-pole-nom { font-weight: 800; color: var(--text-primary, #101828); font-size: .98rem; line-height: 1.15; }
+  .og-pole-resp { font-size: .76rem; color: var(--gray, #667085); }
+  .og-pole-nb { margin-left: auto; font-size: .74rem; font-weight: 600; padding: .2rem .65rem; border-radius: 999px; background: var(--card-bg, #fff);
+    border: 1px solid var(--border, #e2e8f0); color: var(--text-primary, #101828); white-space: nowrap; }
+  .og-pole-direct .og-pole-bande { --og-p: #98a2b3; }
+  .og-pole .direction-pole { display: none; }   /* le pôle est déjà le titre de la rangée */
+
+  /* mode sombre */
+  [data-bs-theme="dark"] .og-ent-nom, [data-bs-theme="dark"] .og-contour, [data-bs-theme="dark"] .og-contour .og-niv-intitule { color: #e5ecf8; }
+  [data-bs-theme="dark"] .og-contour { border-color: color-mix(in srgb, var(--og-c1) 55%, #fff); }
+  [data-bs-theme="dark"] .og-sommet { --og-ligne: #5b6b88; }
+  [data-bs-theme="dark"] .og-plein { background: linear-gradient(135deg, color-mix(in srgb, var(--og-c1) 70%, #6d8cff), var(--og-c1));
+    border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 10px 26px rgba(0, 0, 0, .35); }
+  [data-bs-theme="dark"] .og-monogramme { background: color-mix(in srgb, var(--og-c1) 70%, #6d8cff); }
+
+  /* petits écrans : tout en colonne */
+  @media (max-width: 991px) {
+    .og-rangee { grid-template-columns: 1fr; gap: .6rem; }
+    .og-cote { justify-content: center; }
+    .og-cote:empty { display: none; }
+    .og-pile { max-width: none; margin: 0 !important; padding: 0 !important; }
+    .og-pile::before, .og-pile::after, .og-fonction::after { display: none; }
+    .og-fourche { margin: 0 2% 1rem; }
+  }
+  @media print {
+    .og-sommet, .og-pole-bande { break-inside: avoid; }
+    .og-plein { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+{% endmacro %}
+
+{% macro sommet(gv, config) %}
+{% set nom = config.nom_entreprise if config and config.nom_entreprise else "Organigramme de l'entreprise" %}
+{% set idx = gv.rattache_a %}
+<div class="og-sommet" style="{{ _couleurs(config) }}" aria-label="Gouvernance">
+  <div class="og-rangee">
+    <div class="og-cote og-gauche">{% if not gv.niveaux and gv.gauche %}{{ _pile(gv.gauche, 'gauche') }}{% endif %}</div>
+    <div class="og-entreprise">
+      {% if config and config.logo_entreprise %}
+      <img src="{{ url_for('serve_upload', filename=config.logo_entreprise) }}" alt="Logo {{ nom }}" onerror="this.style.display='none'">
+      {% else %}
+      <span class="og-monogramme">{{ _initiales(nom) }}</span>
+      {% endif %}
+      <div><div class="og-ent-nom">{{ nom }}</div><div class="og-ent-sous">Organigramme</div></div>
+    </div>
+    <div class="og-cote og-droite">{% if not gv.niveaux and gv.droite %}{{ _pile(gv.droite, 'droite') }}{% endif %}</div>
+  </div>
+  {% for n in gv.niveaux %}
+  <div class="og-lien"></div>
+  <div class="og-rangee">
+    <div class="og-cote og-gauche">{% if loop.index0 == idx and gv.gauche %}{{ _pile(gv.gauche, 'gauche') }}{% endif %}</div>
+    <div class="og-niveau og-{{ n.style }}">
+      <div class="og-niv-intitule">{{ n.intitule }}</div>
+      {% if n.responsable or n.fonction %}
+      <div class="og-niv-pers"><i class="fas fa-user-tie"></i>
+        <div>{% if n.responsable %}<b>{{ n.responsable }}</b>{% endif %}{% if n.fonction %}<small>{{ n.fonction }}</small>{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+    <div class="og-cote og-droite">{% if loop.index0 == idx and gv.droite %}{{ _pile(gv.droite, 'droite') }}{% endif %}</div>
+  </div>
+  {% endfor %}
+  <div class="og-lien"></div>
+  <div class="og-fourche"></div>
+</div>
+{% endmacro %}
+
+{% macro bande_pole(pole, nb, gv) %}
+{% if pole %}
+<div class="og-pole-bande" style="--og-p: {{ pole.couleur or 'var(--og-c1)' }};">
+  <span class="og-pole-icone"><i class="fas fa-layer-group"></i></span>
+  <div>
+    <div class="og-pole-nom">{{ pole.nom }}</div>
+    {% if pole.responsable_nom %}<div class="og-pole-resp"><i class="fas fa-user-tie me-1"></i>{{ pole.responsable_nom }}</div>{% endif %}
+  </div>
+  <span class="og-pole-nb">{{ nb }} direction{{ 's' if nb > 1 }}</span>
+</div>
+{% else %}
+{% set chef = (gv.niveaux[gv.rattache_a].intitule if gv.niveaux else 'Direction générale') %}
+<div class="og-pole-bande">
+  <span class="og-pole-icone"><i class="fas fa-arrow-turn-down"></i></span>
+  <div><div class="og-pole-nom">Directions rattachées directement</div><div class="og-pole-resp"><i class="fas fa-link me-1"></i>{{ chef }}</div></div>
+  <span class="og-pole-nb">{{ nb }} direction{{ 's' if nb > 1 }}</span>
+</div>
+{% endif %}
+{% endmacro %}
+
+
+{# ======================= PDF (WeasyPrint) : mise en page en tableaux ======================= #}
+{% macro css_pdf() %}
+<style>
+  .ogp { width: 100%; margin: 0 0 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; page-break-inside: avoid; }
+  .ogp table { border-collapse: collapse; width: 100%; }
+  .ogp td { vertical-align: middle; padding: 0; }
+  .ogp-centre { width: 40%; }
+  .ogp-cote { width: 30%; }
+  .ogp-lien { width: 0; height: 14px; border-left: 2px solid #9aa6bd; margin: 0 auto; }
+  .ogp-ent { border: 1px solid #e2e8f0; border-top: 3px solid var(--ogp-c2, #c9a227); border-radius: 10px; padding: 8px 12px; text-align: center; }
+  .ogp-ent img { max-height: 34px; max-width: 110px; vertical-align: middle; margin-right: 8px; }
+  .ogp-ent-nom { display: inline-block; vertical-align: middle; font-weight: 800; font-size: 13pt; color: var(--ogp-c1, #1a2a5e); }
+  .ogp-niv { border-radius: 10px; padding: 7px 10px; text-align: center; }
+  .ogp-plein { background: var(--ogp-c1, #1a2a5e); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ogp-contour { border: 1.5px solid var(--ogp-c1, #1a2a5e); color: var(--ogp-c1, #1a2a5e); }
+  .ogp-niv-t { font-weight: 800; font-size: 9.5pt; text-transform: uppercase; letter-spacing: .3px; }
+  .ogp-niv-p { font-size: 8pt; margin-top: 2px; }
+  .ogp-niv-p small { display: block; font-size: 7pt; opacity: .85; }
+  .ogp-f { border: 1px solid #e2e8f0; border-left: 3px solid var(--ogp-c2, #c9a227); border-radius: 7px; padding: 4px 7px; margin: 3px 0; }
+  .ogp-droite .ogp-f { border-left: 1px solid #e2e8f0; border-right: 3px solid var(--ogp-c2, #c9a227); }
+  .ogp-f b { display: block; font-size: 8pt; color: #101828; }
+  .ogp-f span { display: block; font-size: 7pt; color: #667085; }
+  .ogp-trait { border-top: 1.5px dashed #9aa6bd; }
+  .ogp-fourche { height: 9px; border: 1.5px solid #9aa6bd; border-bottom: 0; border-radius: 8px 8px 0 0; margin: 0 6%; }
+  .ogp-pole { border-left: 4px solid var(--ogp-c1, #1a2a5e); background: #f6f8fc; border-radius: 8px; padding: 6px 10px; margin: 10px 0 8px; page-break-after: avoid; }
+  .ogp-pole b { font-size: 10pt; color: #101828; }
+  .ogp-pole span { font-size: 8pt; color: #667085; margin-left: 8px; }
+</style>
+{% endmacro %}
+
+{% macro _pile_pdf(fonctions, cote) %}
+<table><tr>
+  {% if cote == 'droite' %}<td style="width: 14px"><div class="ogp-trait"></div></td>{% endif %}
+  <td class="ogp-{{ cote }}">{% for f in fonctions %}<div class="ogp-f"><b>{{ f.intitule }}</b>{% if f.responsable %}<span>{{ f.responsable }}</span>{% endif %}</div>{% endfor %}</td>
+  {% if cote == 'gauche' %}<td style="width: 14px"><div class="ogp-trait"></div></td>{% endif %}
+</tr></table>
+{% endmacro %}
+
+{% macro sommet_pdf(gv, config, logo_src=None) %}
+{% set nom = config.nom_entreprise if config and config.nom_entreprise else 'Organigramme' %}
+{% set idx = gv.rattache_a %}
+<div class="ogp" style="--ogp-c1: {{ config.couleur_primaire if config and config.couleur_primaire else '#1a2a5e' }}; --ogp-c2: {{ config.couleur_secondaire if config and config.couleur_secondaire else '#c9a227' }};">
+  <table><tr>
+    <td class="ogp-cote">{% if not gv.niveaux and gv.gauche %}{{ _pile_pdf(gv.gauche, 'gauche') }}{% endif %}</td>
+    <td class="ogp-centre"><div class="ogp-ent">{% if logo_src %}<img src="{{ logo_src }}" alt="">{% endif %}<span class="ogp-ent-nom">{{ nom }}</span></div></td>
+    <td class="ogp-cote">{% if not gv.niveaux and gv.droite %}{{ _pile_pdf(gv.droite, 'droite') }}{% endif %}</td>
+  </tr></table>
+  {% for n in gv.niveaux %}
+  <div class="ogp-lien"></div>
+  <table><tr>
+    <td class="ogp-cote">{% if loop.index0 == idx and gv.gauche %}{{ _pile_pdf(gv.gauche, 'gauche') }}{% endif %}</td>
+    <td class="ogp-centre"><div class="ogp-niv ogp-{{ n.style }}">
+      <div class="ogp-niv-t">{{ n.intitule }}</div>
+      {% if n.responsable or n.fonction %}<div class="ogp-niv-p">{{ n.responsable }}{% if n.fonction %}<small>{{ n.fonction }}</small>{% endif %}</div>{% endif %}
+    </div></td>
+    <td class="ogp-cote">{% if loop.index0 == idx and gv.droite %}{{ _pile_pdf(gv.droite, 'droite') }}{% endif %}</td>
+  </tr></table>
+  {% endfor %}
+  <div class="ogp-lien"></div>
+  <div class="ogp-fourche"></div>
+</div>
+{% endmacro %}
+
+{% macro bande_pole_pdf(pole, nb, gv) %}
+{% if pole %}
+<div class="ogp-pole" style="border-left-color: {{ pole.couleur or '#1a2a5e' }};"><b>{{ pole.nom }}</b>{% if pole.responsable_nom %}<span>{{ pole.responsable_nom }}</span>{% endif %}<span>{{ nb }} direction{{ 's' if nb > 1 }}</span></div>
+{% else %}
+<div class="ogp-pole" style="border-left-color: #98a2b3;"><b>Directions rattachées directement</b><span>{{ nb }} direction{{ 's' if nb > 1 }}</span></div>
+{% endif %}
+{% endmacro %}
