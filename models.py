@@ -4638,6 +4638,15 @@ class VeilleAuditTrail(db.Model):
     
     def __repr__(self):
         return f'<AuditTrail {self.action} veille={self.veille_id}>'
+# Statuts « réalisé » et « hors calcul » communs aux audits, recommandations, plans d'action et missions
+# (l'application a employé plusieurs graphies au fil du temps : on les accepte toutes)
+STATUTS_FINIS = {'termine', 'terminee', 'cloture', 'cloturee', 'clos', 'close', 'archive', 'realise', 'realisee', 'definitif'}
+STATUTS_REALISES = {'termine', 'terminee', 'realise', 'realisee', 'mise_en_oeuvre', 'mis_en_oeuvre', 'implementee',
+                    'cloture', 'cloturee', 'clos', 'close'}
+STATUTS_EXCLUS = {'annule', 'annulee', 'rejete', 'rejetee', 'abandonne', 'abandonnee'}
+SOUS_STATUTS_REDACTION = {'redaction', 'rapport', 'relecture', 'correction', 'validation'}
+
+
 class Audit(db.Model):
     __tablename__ = 'audits'
     
@@ -4797,46 +4806,54 @@ class Audit(db.Model):
         return "Non spécifié"
     
     @property
+    def taux_traitement_constats(self):
+        """Part des constatations traitées : close = 100, en action = 50, à valider = 25, à analyser = 0."""
+        constats = list(self.constatations or [])
+        if not constats:
+            return 0
+        poids = {'clos': 100, 'close': 100, 'cloture': 100, 'en_action': 50, 'a_valider': 25}
+        return round(sum(poids.get(c.statut or '', 0) for c in constats) / len(constats), 2)
+
+    @property
     def progression_globale(self):
-        """Progression globale de l'audit basée sur les constatations"""
-        if not self.constatations:
-            return 0
-        
-        points_obtenus = 0
-        for constat in self.constatations:
-            if constat.statut == 'clos':
-                points_obtenus += 100
-            elif constat.statut == 'en_action':
-                points_obtenus += 50
-            elif constat.statut == 'a_valider':
-                points_obtenus += 25
-        
-        total_points = len(self.constatations) * 100
-        if total_points == 0:
-            return 0
-        
-        progression = (points_obtenus / total_points) * 100
-        return round(progression, 2)
-    
+        """Avancement de la mission, phase par phase (voir STATUTS_* en tête de fichier) :
+        planifiée 0 % (10 % si le travail est préparé) ; terrain 20 à 80 % selon les feuilles de travail ;
+        rédaction 80 % ; rapport provisoire 90 % ; rapport définitif ou audit terminé 100 %."""
+        statut = (self.statut or '').lower()
+        if self.etat_rapport == 'definitif' or statut in STATUTS_FINIS:
+            return 100
+        if self.etat_rapport == 'provisoire':
+            return 90
+        if statut in ('en_validation', 'validation', 'rapport') or (self.sous_statut or '') in SOUS_STATUTS_REDACTION:
+            return 80
+        feuilles = [f for f in (getattr(self, 'feuilles_travail', None) or []) if not getattr(f, 'is_archived', False)]
+        if feuilles:
+            travail = sum(f.progression for f in feuilles) / (100.0 * len(feuilles))
+        elif self.constatations:
+            travail = self.taux_traitement_constats / 100.0
+        else:
+            travail = 0
+        if statut in ('planifie', 'brouillon', '') and travail == 0:
+            return 10 if feuilles else 0
+        return round(20 + 60 * min(1, travail), 2)
+
     @property
     def taux_realisation_recommandations(self):
-        """Taux de réalisation des recommandations"""
-        if not self.recommandations:
+        """Recommandations réalisées / recommandations à mettre en œuvre (les rejetées et annulées ne comptent pas)."""
+        recos = [r for r in (self.recommandations or []) if (r.statut or '') not in STATUTS_EXCLUS]
+        if not recos:
             return 0
-        
-        recommandations_terminees = sum(1 for r in self.recommandations if r.statut == 'termine')
-        taux = (recommandations_terminees / len(self.recommandations)) * 100 if self.recommandations else 0
-        return round(taux, 2)
-    
+        faites = sum(1 for r in recos if (r.statut or '') in STATUTS_REALISES)
+        return round(faites / len(recos) * 100, 2)
+
     @property
     def taux_realisation_plans(self):
-        """Taux de réalisation des plans d'action"""
-        if not self.plans_action:
+        """Plans d'action terminés / plans d'action à réaliser (les annulés ne comptent pas)."""
+        plans = [p for p in (self.plans_action or []) if (p.statut or '') not in STATUTS_EXCLUS]
+        if not plans:
             return 0
-        
-        plans_termines = len([p for p in self.plans_action if p.statut == 'termine'])
-        taux = (plans_termines / len(self.plans_action)) * 100
-        return round(taux, 2)
+        faits = sum(1 for p in plans if (p.statut or '') in STATUTS_REALISES)
+        return round(faits / len(plans) * 100, 2)
     
     @property
     def score_global(self):
@@ -4851,7 +4868,7 @@ class Audit(db.Model):
         }
         
         score = (
-            self.progression_globale * poids['progression'] +
+            self.taux_traitement_constats * poids['progression'] +
             self.taux_realisation_recommandations * poids['recommandations'] +
             self.taux_realisation_plans * poids['plans']
         )
@@ -6589,12 +6606,20 @@ class FeuilleTravail(db.Model):
     
     @property
     def progression(self):
-        """Calcule la progression basée sur les tests"""
-        if not self.tests:
-            return 0
-        total = len(self.tests)
-        termines = len([t for t in self.tests if t.resultat == 'conforme'])
-        return round((termines / total) * 100) if total > 0 else 0
+        """Avancement de la feuille : part des tests réalisés, QUEL QUE SOIT leur résultat
+        (un test non conforme est un test fait). Feuille terminée ou validée = 100 %."""
+        if (self.statut or '') in ('termine', 'terminee', 'valide', 'validee'):
+            return 100
+        tests = list(self.tests or [])
+        if not tests:
+            # pas encore de tests : on garde l'avancement saisi à la main (curseur de la feuille)
+            contenu = self.contenu if isinstance(self.contenu, dict) else {}
+            try:
+                return max(0, min(100, int(contenu.get('progression') or 0)))
+            except (TypeError, ValueError):
+                return 0
+        faits = [t for t in tests if (t.resultat or '').strip().lower() not in ('', 'non_testé', 'non_teste', 'a_tester', 'en_cours')]
+        return round(len(faits) / len(tests) * 100)
 
 
 
@@ -11835,21 +11860,18 @@ class ProgrammeAudit(db.Model):
         """Nombre total de missions non archivées"""
         return self.missions.filter_by(is_archived=False).count()
     
+    def _missions_actives(self):
+        return self.missions.filter_by(is_archived=False).all()
+
     @property
     def nb_missions_realisees(self):
-        """Nombre de missions terminées"""
-        return self.missions.filter_by(
-            statut='termine', 
-            is_archived=False
-        ).count()
+        """Missions réalisées : statut « terminé » (toutes graphies) OU audit lié au rapport définitif / terminé."""
+        return sum(1 for m in self._missions_actives() if m.statut_effectif == 'termine')
     
     @property
     def nb_missions_en_cours(self):
-        """Nombre de missions en cours"""
-        return self.missions.filter_by(
-            statut='en_cours',
-            is_archived=False
-        ).count()
+        """Missions en cours (y compris celles dont l'audit lié a démarré)."""
+        return sum(1 for m in self._missions_actives() if m.statut_effectif == 'en_cours')
     
     @property
     def nb_missions_planifiees(self):
@@ -11869,11 +11891,20 @@ class ProgrammeAudit(db.Model):
     
     @property
     def progression(self):
-        """Progression globale du programme (0-100%)"""
-        total = self.nb_missions
-        if total == 0:
+        """Avancement du programme (0-100 %) : moyenne de l'avancement des missions non annulées
+        (mission réalisée = 100 %, sinon avancement de l'audit lié, sinon avancement saisi)."""
+        missions = [m for m in self._missions_actives() if m.statut_effectif != 'annule']
+        if not missions:
             return 0
-        return int((self.nb_missions_realisees / total) * 100)
+        return int(round(sum(m.progression_effective for m in missions) / len(missions)))
+
+    @property
+    def taux_realisation(self):
+        """Missions réalisées / missions prévues (hors annulées), en %."""
+        missions = [m for m in self._missions_actives() if m.statut_effectif != 'annule']
+        if not missions:
+            return 0
+        return round(sum(1 for m in missions if m.statut_effectif == 'termine') / len(missions) * 100, 1)
     
     # ============================================
     # PROPRIÉTÉS CALCULÉES - RESSOURCES
@@ -12290,7 +12321,7 @@ class ProgrammeAudit(db.Model):
                 'nb_missions': self.nb_missions,
                 'progression': self.progression,
                 'missions_terminees': self.nb_missions_realisees,
-                'taux_realisation': round((self.nb_missions_realisees / max(1, self.nb_missions)) * 100, 1)
+                'taux_realisation': self.taux_realisation
             },
             'dates': {
                 'approbation': self.date_approbation.isoformat() if self.date_approbation else None,
@@ -12419,13 +12450,40 @@ class MissionAudit(db.Model):
     # ========== PROPRIÉTÉS ==========
     @property
     def est_en_retard(self):
-        if self.date_fin_prevue and self.statut not in ['termine', 'annule', 'reporte']:
+        if self.date_fin_prevue and self.statut_effectif not in ['termine', 'annule', 'reporte']:
             return _aujourdhui() > self.date_fin_prevue
         return False
+
+    @property
+    def statut_effectif(self):
+        """Statut tenant compte de l'audit lié : rapport définitif ou audit terminé => mission réalisée ;
+        audit démarré => mission en cours. Les graphies « realise », « realisee »… sont ramenées à « termine »."""
+        statut = (self.statut or 'planifie').lower()
+        if statut in STATUTS_FINIS:
+            return 'termine'
+        if statut in ('annulee',):
+            return 'annule'
+        audit = self.audit if self.audit_id else None
+        if audit is not None and not getattr(audit, 'is_archived', False):
+            if audit.etat_rapport == 'definitif' or (audit.statut or '').lower() in STATUTS_FINIS:
+                return 'termine'
+            if statut == 'planifie' and (audit.statut or '').lower() not in ('planifie', 'brouillon', ''):
+                return 'en_cours'
+        return statut
+
+    @property
+    def progression_effective(self):
+        """Avancement de la mission : 100 % si réalisée, sinon celui de l'audit lié, sinon le champ saisi."""
+        if self.statut_effectif == 'termine':
+            return 100
+        audit = self.audit if self.audit_id else None
+        if audit is not None:
+            return int(round(max(audit.progression_globale or 0, self.progression or 0)))
+        return int(self.progression or 0)
     
     @property
     def jours_restants(self):
-        if self.date_fin_prevue and self.statut not in ['termine', 'annule', 'reporte']:
+        if self.date_fin_prevue and self.statut_effectif not in ['termine', 'annule', 'reporte']:
             return max(0, (self.date_fin_prevue - _aujourdhui()).days)
         return 0
     

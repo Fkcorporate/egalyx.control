@@ -2480,10 +2480,9 @@ def api_mettre_a_jour_progression_feuille(feuille_id):
             return jsonify({'success': False, 'error': 'Progression doit être entre 0 et 100'}), 400
         
         # Mettre à jour la progression
-        if not feuille.contenu:
-            feuille.contenu = {}
-        
-        feuille.contenu['progression'] = progression
+        contenu = dict(feuille.contenu) if isinstance(feuille.contenu, dict) else {}
+        contenu['progression'] = progression
+        feuille.contenu = contenu          # nouvel objet : sinon la colonne JSON n'est pas enregistrée
         feuille.updated_at = datetime.utcnow()
         db.session.commit()
         
@@ -2583,16 +2582,14 @@ def api_calculer_progression_reelle(feuille_id):
     """Calculer la progression réelle basée sur les tests"""
     feuille = get_client_object_or_404(FeuilleTravail, feuille_id)
     
-    tests = TestControleFeuille.query.filter_by(feuille_travail_id=feuille_id).all()
-    if tests:
-        conformes = len([t for t in tests if t.resultat == 'conforme'])
-        progression = round((conformes / len(tests)) * 100)
-        feuille.contenu = feuille.contenu or {}
-        feuille.contenu['progression'] = progression
+    # tests réalisés, quel que soit leur résultat (règle unique : FeuilleTravail.progression)
+    progression = feuille.progression
+    if feuille.tests:
+        contenu = dict(feuille.contenu or {})
+        contenu['progression'] = progression
+        feuille.contenu = contenu
         feuille.updated_at = datetime.utcnow()
         db.session.commit()
-    else:
-        progression = feuille.progression
     
     return jsonify({'success': True, 'progression': progression})
 
@@ -8754,7 +8751,8 @@ def matrice_maturite_audit(audit_id):
 @login_required
 def api_statistiques_temps_reel(audit_id):
     """API pour les statistiques en temps réel"""
-    audit = Audit.query.get_or_404(audit_id)
+    from models import STATUTS_REALISES
+    audit = get_client_object_or_404(Audit, audit_id)   # cloisonnement : un audit d'une autre organisation renvoie 404
     
     data = {
         'progression_globale': audit.progression_globale,
@@ -8762,11 +8760,12 @@ def api_statistiques_temps_reel(audit_id):
         'score_global': audit.score_global,
         'couleur_progression': audit.get_couleur_progression(),
         'constatations_total': len(audit.constatations),
+        'taux_traitement_constats': audit.taux_traitement_constats,
         'constatations_closes': len([c for c in audit.constatations if c.statut == 'clos']),
         'recommandations_total': len(audit.recommandations),
-        'recommandations_terminees': len([r for r in audit.recommandations if r.statut == 'termine']),
+        'recommandations_terminees': len([r for r in audit.recommandations if (r.statut or '') in STATUTS_REALISES]),
         'plans_action_total': len(audit.plans_action),
-        'plans_action_termines': len([p for p in audit.plans_action if p.statut == 'termine']),
+        'plans_action_termines': len([p for p in audit.plans_action if (p.statut or '') in STATUTS_REALISES]),
         'plans_en_retard': len([p for p in audit.plans_action if p.est_en_retard]),
         'derniere_maj': audit.updated_at.isoformat() if audit.updated_at else None
     }
@@ -12227,6 +12226,7 @@ def dashboard_audit(audit_id):
     # ============================================
     stats = {
         'progression_globale': audit.progression_globale,
+        'taux_traitement_constats': audit.taux_traitement_constats,
         'taux_realisation_recommandations': audit.taux_realisation_recommandations,
         'taux_realisation_plans': audit.taux_realisation_plans,
         'score_global': audit.score_global,
@@ -12817,7 +12817,8 @@ def detail_programme_audit(id):
             'trimestre_prevue': mission.trimestre_prevue,
             'duree_estimee': mission.duree_estimee or 0,
             'duree_reelle': mission.duree_reelle or 0,
-            'statut': mission.statut or 'planifie',
+            'statut': mission.statut_effectif,          # tient compte de l'audit lié (rapport définitif => réalisée)
+            'progression': mission.progression_effective,
             'date_debut_prevue': mission.date_debut_prevue.strftime('%Y-%m-%d') if mission.date_debut_prevue else None,
             'date_fin_prevue': mission.date_fin_prevue.strftime('%Y-%m-%d') if mission.date_fin_prevue else None,
             'date_debut_reelle': mission.date_debut_reelle.strftime('%Y-%m-%d') if mission.date_debut_reelle else None,

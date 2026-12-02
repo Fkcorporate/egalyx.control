@@ -205,6 +205,11 @@ def rapport_definitif(audit_id):
         return retour
     a.etat_rapport = 'definitif'
     a.rapport_definitif_le, a.rapport_definitif_par_id = datetime.utcnow(), current_user.id
+    # la mission du programme d'audit liée à cet audit devient réalisée (taux de réalisation du programme)
+    for mission in m.MissionAudit.query.filter_by(audit_id=a.id, is_archived=False).all():
+        if (mission.statut or '') not in ('termine', 'annule'):
+            mission.statut, mission.progression = 'termine', 100
+            mission.date_fin_reelle = mission.date_fin_reelle or _aujourdhui()
     try:
         from egalyx.satisfaction_audit import notifier_invites
         notifier_invites(a)            # questionnaire de satisfaction des audités

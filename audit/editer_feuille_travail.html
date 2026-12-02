@@ -1,0 +1,2103 @@
+{% extends "base.html" %}
+{% import "_macros/cotation.html" as cot %}
+
+{% block title %}Éditeur - {{ feuille.reference }} {{ feuille.titre }}{% endblock %}
+
+{% block styles %}
+{{ super() }}
+<style>
+:root{
+  --editor-card-bg:var(--bs-body-bg);
+  --editor-border:var(--bs-border-color);
+  --editor-shadow:0 4px 20px rgba(0,0,0,0.08);
+  --editor-shadow-hover:0 8px 30px rgba(0,0,0,0.12);
+  --editor-header-bg:linear-gradient(135deg,rgba(var(--bs-primary-rgb),0.05) 0%,rgba(var(--bs-primary-rgb),0.02) 100%);
+  --editor-icon-bg:var(--bs-primary);
+  --editor-toolbar-bg:var(--bs-body-bg);
+  --editor-progress-bg:var(--bs-secondary-bg);
+  --editor-progress-fill:linear-gradient(90deg,var(--bs-primary),var(--bs-info));
+  --editor-purple:#8b5cf6;
+  --editor-purple-rgb:139,92,246;
+}
+[data-bs-theme="dark"]{
+  --editor-shadow:0 4px 20px rgba(0,0,0,0.3);
+  --editor-shadow-hover:0 8px 30px rgba(0,0,0,0.4);
+  --editor-header-bg:linear-gradient(135deg,rgba(var(--bs-primary-rgb),0.15) 0%,rgba(var(--bs-primary-rgb),0.05) 100%);
+}
+
+.text-purple{color:var(--editor-purple)!important}
+.bg-purple{background:var(--editor-purple)!important}
+.bg-purple.bg-opacity-10{background:rgba(var(--editor-purple-rgb),0.1)!important}
+.border-purple{border-color:var(--editor-purple)!important}
+
+.toolbar-floating{position:sticky;top:70px;z-index:100;background:var(--editor-toolbar-bg);border-radius:16px;box-shadow:var(--editor-shadow);padding:12px 24px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;border:1px solid var(--editor-border);backdrop-filter:blur(8px);transition:all .3s ease}
+.toolbar-floating:hover{box-shadow:var(--editor-shadow-hover)}
+.btn-retour{background:var(--bs-secondary);color:#fff;border:none;padding:8px 16px;border-radius:10px;text-decoration:none;display:inline-flex;align-items:center;gap:8px;transition:all .2s ease}
+.btn-retour:hover{background:var(--bs-secondary-dark,#5a6268);color:#fff;transform:translateX(-3px)}
+.section-card{background:var(--editor-card-bg);border-radius:20px;border:1px solid var(--editor-border);margin-bottom:25px;overflow:hidden;transition:all .3s ease}
+.section-card:hover{box-shadow:var(--editor-shadow-hover)}
+.section-header{background:var(--editor-header-bg);padding:16px 24px;border-bottom:1px solid var(--editor-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px}
+.section-title{display:flex;align-items:center;gap:12px}
+.section-title-icon{width:44px;height:44px;background:var(--editor-icon-bg);border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0}
+.section-title h3{margin-bottom:0;font-size:1.25rem;font-weight:600}
+.section-title .subtitle{font-size:.85rem;color:var(--bs-secondary-color);margin-bottom:0}
+.section-body{padding:24px}
+.status-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:30px;font-size:12px;font-weight:600}
+.status-badge.brouillon{background:#fef3c7;color:#92400e}
+.status-badge.en_cours{background:#dbeafe;color:#1e40af}
+.status-badge.termine{background:#d1fae5;color:#065f46}
+.status-badge.valide{background:#e0e7ff;color:#3730a3}
+[data-bs-theme="dark"] .status-badge.brouillon{background:#422b00;color:#fbbf24}
+[data-bs-theme="dark"] .status-badge.en_cours{background:#1e3a5f;color:#93c5fd}
+[data-bs-theme="dark"] .status-badge.termine{background:#064e3b;color:#34d399}
+[data-bs-theme="dark"] .status-badge.valide{background:#1e1b4b;color:#a5b4fc}
+.progress-container{background:var(--editor-progress-bg);border-radius:12px;height:8px;overflow:hidden;min-width:100px}
+.progress-fill{height:100%;border-radius:12px;background:var(--editor-progress-fill);transition:width .3s ease}
+.test-card{transition:all .2s ease;border-left:4px solid var(--editor-border);background:var(--editor-card-bg);cursor:pointer}
+.test-card:hover{box-shadow:var(--editor-shadow-hover);transform:translateX(3px)}
+.test-card.conforme{border-left-color:#10b981}
+.test-card.non_conforme{border-left-color:#ef4444}
+.test-card.partiellement_conforme{border-left-color:#f59e0b}
+.test-card.non_testé{border-left-color:#6b7280}
+.erreur-item{background:var(--bs-secondary-bg);border-radius:8px;padding:10px 14px;margin-bottom:8px;transition:all .2s ease;border-left:3px solid var(--bs-secondary)}
+.erreur-item:hover{background:var(--bs-tertiary-bg)}
+.erreur-item.gravite-mineure{border-left-color:#3b82f6}
+.erreur-item.gravite-moyenne{border-left-color:#f59e0b}
+.erreur-item.gravite-majeure{border-left-color:#ef4444}
+.erreur-item.gravite-critique{border-left-color:#dc2626}
+.erreur-item.etat-corrigee{opacity:.7}
+.erreur-item.etat-fermee{opacity:.5}
+.risque-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:12px;font-size:11px;font-weight:600;margin:2px;color:#fff}
+.risque-badge.critique{background:#dc2626}
+.risque-badge.eleve{background:#ea580c}
+.risque-badge.moyen{background:#f59e0b;color:#1a1a2e}
+.risque-badge.faible{background:#10b981}
+.criticite-badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase}
+.criticite-badge.critique{background:#dc2626;color:#fff}
+.criticite-badge.eleve{background:#ef4444;color:#fff}
+.criticite-badge.moyen{background:#f59e0b;color:#1a1a2e}
+.criticite-badge.faible{background:#10b981;color:#fff}
+.detail-section{margin-bottom:25px;border:1px solid var(--editor-border);border-radius:16px;overflow:hidden}
+.detail-section-header{background:var(--bs-primary);color:#fff;padding:12px 20px;font-weight:600}
+.detail-section-header i{margin-right:10px}
+.detail-section-body{padding:20px;background:var(--editor-card-bg)}
+.detail-row{display:flex;margin-bottom:12px;flex-wrap:wrap}
+.detail-label{width:200px;font-weight:600;color:var(--bs-primary);flex-shrink:0}
+.detail-value{flex:1}
+.timeline{position:relative;padding-left:30px}
+.timeline::before{content:'';position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--editor-border)}
+.timeline-item{position:relative;margin-bottom:20px;padding-left:20px}
+.timeline-item::before{content:'';position:absolute;left:-6px;top:8px;width:14px;height:14px;border-radius:50%;background:var(--bs-primary);border:2px solid var(--editor-card-bg)}
+.kpi-card{border-radius:16px;border:none;transition:all .3s ease;overflow:hidden}
+.kpi-card:hover{transform:translateY(-5px);box-shadow:var(--editor-shadow-hover)}
+.kpi-card .card-body{padding:1.25rem}
+.kpi-card h3{font-size:1.75rem;font-weight:700;margin-bottom:0}
+.bg-gradient-primary{background:linear-gradient(135deg,var(--bs-primary),var(--bs-info))}
+.bg-gradient-success{background:linear-gradient(135deg,#065f46,#10b981)}
+.bg-gradient-warning{background:linear-gradient(135deg,#b45309,#f59e0b)}
+.bg-gradient-danger{background:linear-gradient(135deg,#991b1b,#ef4444)}
+.bg-gradient-info{background:linear-gradient(135deg,#1e40af,#3b82f6)}
+.bg-gradient-purple{background:linear-gradient(135deg,#4c1d95,#8b5cf6)}
+.nav-tabs{border-bottom:2px solid var(--editor-border);gap:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}
+.nav-tabs .nav-link{border:none;border-radius:12px 12px 0 0;padding:12px 20px;font-weight:500;color:var(--bs-secondary-color);transition:all .2s ease;white-space:nowrap}
+.nav-tabs .nav-link:hover{color:var(--bs-primary);background:rgba(var(--bs-primary-rgb),0.05)}
+.nav-tabs .nav-link.active{color:var(--bs-primary);background:transparent;border-bottom:3px solid var(--bs-primary)}
+.nav-tabs .nav-link .badge{margin-left:6px;font-size:.7rem}
+.chart-container{background:var(--editor-card-bg);border-radius:16px;padding:20px;margin-bottom:24px;border:1px solid var(--editor-border);transition:all .3s ease}
+.chart-container:hover{box-shadow:var(--editor-shadow-hover)}
+.progress-slider{width:100%;height:6px;-webkit-appearance:none;background:var(--editor-progress-bg);border-radius:3px;outline:none}
+.progress-slider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--bs-primary);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.2);transition:all .2s ease}
+.progress-slider::-webkit-slider-thumb:hover{transform:scale(1.2)}
+.drag-over{border:2px dashed var(--bs-primary)!important;background:rgba(var(--bs-primary-rgb),0.1)!important}
+.toast-container{position:fixed;bottom:20px;right:20px;z-index:9999}
+.lettre-mission-preview{background:#fff;padding:40px;border-radius:12px;box-shadow:var(--editor-shadow);font-family:'Times New Roman',serif}
+[data-bs-theme="dark"] .lettre-mission-preview{background:#1a1a2e;color:#e0e0e0}
+.alerte-risque-critique{animation:pulse-alert 2s ease-in-out infinite}
+@keyframes pulse-alert{0%,100%{opacity:1}50%{opacity:.85}}
+@media(max-width:768px){.toolbar-floating{flex-direction:column;align-items:stretch;padding:12px 16px}.section-header{flex-direction:column;align-items:stretch}.detail-label{width:100%;margin-bottom:5px}.kpi-card h3{font-size:1.25rem}.nav-tabs .nav-link{padding:8px 12px;font-size:.85rem}.section-body{padding:16px}.lettre-mission-preview{padding:20px}}
+@media print{.toolbar-floating{display:none!important}.nav-tabs{display:none!important}.tab-pane{display:block!important}.section-card{break-inside:avoid;box-shadow:none!important}.btn{display:none!important}}
+
+.fk-card-modern{background:var(--bs-body-bg);border:1px solid var(--editor-border);border-radius:12px;margin-top:1rem;overflow:hidden;box-shadow:var(--editor-shadow)}
+.fk-card-modern .fk-card-header{padding:12px 20px;background:var(--editor-header-bg);border-bottom:1px solid var(--editor-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.fk-card-modern .fk-card-body{padding:16px 20px}
+.header-icon-sm{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;background:var(--bs-primary);flex-shrink:0}
+.info-grid-modern{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.5rem}
+.info-item-modern{background:var(--bs-light);border:1px solid var(--editor-border);border-radius:8px;padding:.5rem .8rem}
+.info-item-label{font-size:.6rem;text-transform:uppercase;letter-spacing:.5px;color:var(--bs-secondary-color)}
+.info-item-value{font-size:.85rem;font-weight:600;color:var(--bs-dark)}
+[data-bs-theme="dark"] .fk-card-modern{background:var(--bs-dark)}
+[data-bs-theme="dark"] .info-item-modern{background:var(--bs-secondary-bg)}
+.test-procedure-box{padding:.5rem;background:var(--bs-secondary-bg);border-radius:.375rem}
+
+/* ===================== Présentation modernisée (2026-11) ===================== */
+#editorApp { max-width: 1320px; margin: 0 auto; }
+.ft-entete { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 1rem 1.25rem; margin: .5rem 0 1rem; }
+.ft-fil { display: flex; align-items: center; gap: .6rem; font-size: .82rem; color: var(--bs-secondary-color); margin-bottom: .55rem; }
+.ft-fil a { color: var(--bs-secondary-color); text-decoration: none; } .ft-fil a:hover { color: var(--bs-primary); }
+.ft-entete .btn-retour { width: 30px; height: 30px; border-radius: 8px; display: inline-grid; place-items: center; border: 1px solid var(--bs-border-color) !important;
+  background: var(--bs-body-bg) !important; color: var(--bs-body-color) !important; padding: 0 !important; opacity: 1 !important; box-shadow: none !important; }
+.ft-titre-ligne { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.ft-titre h1 { font-size: 1.35rem; font-weight: 700; margin: 0; color: var(--bs-emphasis-color); }
+.ft-ref { font-size: .78rem; font-weight: 700; color: #1D4ED8; background: #EFF4FF; border-radius: 6px; padding: .15rem .45rem; margin-right: .6rem; vertical-align: middle; }
+.ft-sous { display: flex; align-items: center; gap: .9rem; margin-top: .45rem; font-size: .82rem; color: var(--bs-secondary-color); }
+.ft-statut { font-weight: 650; font-size: .75rem; border-radius: 999px; padding: .15rem .6rem; }
+.ft-prog { display: inline-flex; align-items: center; gap: .5rem; }
+.ft-prog .progress-container { display: inline-block; width: 140px; height: 6px; border-radius: 3px; background: var(--bs-tertiary-bg); overflow: hidden; }
+.ft-prog .progress-fill { display: block; height: 100%; background: #1D4ED8; border-radius: 3px; }
+.ft-prog #progressText { font-weight: 650; color: var(--bs-body-color); }
+.ft-actions { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.ft-actions .btn-light { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); color: var(--bs-body-color); }
+.ft-actions .btn-light:hover { border-color: #84ADFF; color: #1D4ED8; }
+.ft-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
+@media (max-width: 992px) { .ft-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ft-kpi { display: flex; gap: .85rem; align-items: flex-start; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; padding: .95rem 1rem; }
+.ft-kpi-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.ft-kpi-lib { font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); }
+.ft-kpi-val { font-size: 1.55rem; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ft-kpi-sous { font-size: .75rem; color: var(--bs-secondary-color); margin-top: .1rem; }
+.ft-barre { height: 5px; border-radius: 3px; background: var(--bs-tertiary-bg); margin-top: .45rem; overflow: hidden; } .ft-barre span { display: block; height: 100%; }
+.ft-onglets { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--bs-border-color); gap: .25rem; scrollbar-width: thin; }
+.ft-onglets .nav-link { white-space: nowrap; border: 0 !important; border-bottom: 2px solid transparent !important; background: none !important; color: var(--bs-secondary-color);
+  font-weight: 550; font-size: .9rem; padding: .6rem .8rem; border-radius: 0; }
+.ft-onglets .nav-link:hover { color: var(--bs-body-color); }
+.ft-onglets .nav-link.active { color: #1D4ED8 !important; border-bottom-color: #1D4ED8 !important; }
+.ft-onglets .badge { background: var(--bs-tertiary-bg) !important; color: var(--bs-secondary-color); font-weight: 600; }
+.ft-onglets .nav-link.active .badge { background: #EFF4FF !important; color: #1D4ED8; }
+#editorApp .section-card, #editorApp .fk-card-modern { border: 1px solid var(--bs-border-color) !important; border-radius: 14px !important; box-shadow: none !important; overflow: hidden; }
+#editorApp .section-header { background: var(--bs-body-bg) !important; border-bottom: 1px solid var(--bs-border-color) !important; padding: 1rem 1.25rem !important; }
+#editorApp .section-header h3 { font-size: 1.05rem !important; font-weight: 700; color: var(--bs-emphasis-color) !important; }
+#editorApp .section-header .subtitle { font-size: .8rem; color: var(--bs-secondary-color) !important; margin: 0; }
+#editorApp .section-title-icon { background: #EFF4FF !important; color: #1D4ED8 !important; box-shadow: none !important; border-radius: 10px !important; }
+#editorApp .fk-card-header[style] { background: var(--bs-tertiary-bg) !important; color: var(--bs-body-color) !important; }
+#editorApp .form-control, #editorApp .form-select { border-radius: 9px; }
+#editorApp .form-label { font-weight: 600; font-size: .86rem; }
+#editorApp .table th { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); font-weight: 650; background: var(--bs-tertiary-bg); }
+.modal-header.bg-primary, .modal-header.bg-danger { background: var(--bs-body-bg) !important; color: var(--bs-emphasis-color) !important; border-bottom: 1px solid var(--bs-border-color); }
+.modal-header.bg-danger .modal-title i { color: #D92D20; } .modal-header.bg-primary .modal-title i { color: #1D4ED8; }
+.modal-header.bg-primary .btn-close-white, .modal-header.bg-danger .btn-close-white { filter: none; }
+.modal-content { border-radius: 14px; border: 1px solid var(--bs-border-color); }
+.ft-progression { border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg); border-radius: 12px; padding: .8rem 1rem; font-size: .9rem; }
+.ft-progression .progress-fill { background: #1D4ED8; }
+.ft-progression .fa-chart-line { color: #1D4ED8; }
+
+    /* Preuves : nom long coupé proprement (plus de chevauchement avec les boutons) */
+    .preuve-fichier { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .5rem; height: 100%; min-width: 0; background: var(--bs-body-bg, #fff); }
+    .preuve-icone { font-size: 1.35rem; flex: 0 0 auto; }
+    .preuve-texte { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    .preuve-nom { font-weight: 600; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+    .preuve-meta { color: var(--bs-secondary-color, #6c757d); font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .preuve-actions { flex: 0 0 auto; display: flex; gap: .3rem; }
+</style>
+{% include "egalyx/_theme_bleu.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid" id="editorApp">
+<div class="row"><div class="col-12">
+
+<!-- EN-TÊTE (identifiants et fonctions JS conservés : globalProgress, progressText, saveVersion, showVersions, exportFeuille…) -->
+{% set st = (feuille.statut or 'brouillon') %}
+{% set st_lib = {'brouillon': ('Brouillon', '#475467', '#F2F4F7'), 'en_cours': ('En cours', '#175CD3', '#EFF8FF'), 'en_revue': ('En revue', '#B54708', '#FFFAEB'),
+                 'termine': ('Terminée', '#067647', '#ECFDF3'), 'valide': ('Validée', '#067647', '#ECFDF3'), 'approuve': ('Approuvée', '#067647', '#ECFDF3')}.get(st, (st|replace('_', ' ')|capitalize, '#475467', '#F2F4F7')) %}
+<div class="ft-entete eg-bleu" role="toolbar">
+  <div class="ft-fil">
+    <a href="{{ url_for('feuilles_travail_audit', audit_id=feuille.audit_id) }}" class="btn-retour"><i class="fas fa-arrow-left"></i></a>
+    <span>{% if audit %}<a href="{{ url_for('detail_audit', id=audit.id) }}">{{ audit.reference }}</a> › {% endif %}<a href="{{ url_for('feuilles_travail_audit', audit_id=feuille.audit_id) }}">Feuilles de travail</a></span>
+  </div>
+  <div class="ft-titre-ligne">
+    <div class="ft-titre">
+      <h1><span class="ft-ref">{{ feuille.reference }}</span>{{ feuille.titre }}</h1>
+      <div class="ft-sous">
+        <span class="ft-statut" style="color:{{ st_lib[1] }};background:{{ st_lib[2] }}">{{ st_lib[0] }}</span>
+        <span class="ft-prog"><span class="progress-container"><span class="progress-fill" id="globalProgress" style="width:{{ feuille.progression or 0 }}%"></span></span>
+        <span id="progressText">{{ feuille.progression or 0 }}%</span> réalisé</span>
+      </div>
+    </div>
+    <div class="ft-actions">
+      <button class="btn btn-sm btn-light" onclick="calculerProgressionReelle()" title="Recalculer la progression à partir des tests"><i class="fas fa-rotate"></i></button>
+      <button class="btn btn-sm btn-light" onclick="toggleFullScreen()" title="Plein écran"><i class="fas fa-expand"></i></button>
+      <button class="btn btn-sm btn-light" onclick="showVersions()"><i class="fas fa-clock-rotate-left me-1"></i>Historique</button>
+      <div class="dropdown">
+        <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-download me-1"></i>Exporter</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('pdf-complet')"><i class="fas fa-file-pdf me-2 text-danger"></i>PDF complet</a></li>
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('pdf')"><i class="fas fa-file-pdf me-2 text-danger"></i>PDF</a></li>
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('word')"><i class="fas fa-file-word me-2 text-primary"></i>Word</a></li>
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('excel')"><i class="fas fa-file-excel me-2 text-success"></i>Excel</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('html')"><i class="fas fa-globe me-2"></i>HTML</a></li>
+          <li><a class="dropdown-item" href="#" onclick="exportFeuille('json')"><i class="fas fa-code me-2"></i>JSON</a></li>
+        </ul>
+      </div>
+      <button class="btn btn-sm btn-primary" onclick="saveVersion()"><i class="fas fa-code-branch me-1"></i>Enregistrer une version</button>
+    </div>
+  </div>
+</div>
+
+<!-- INDICATEURS -->
+{% set conformes = tests|selectattr('resultat','equalto','conforme')|list|length %}
+{% set taux = (conformes / (tests|length or 1) * 100)|round|int %}
+{% set non_conformes = tests|selectattr('resultat','equalto','non_conforme')|list|length %}
+{% set sans_corr = tests|selectattr('resultat','equalto','non_conforme')|selectattr('correction_effectuee','equalto',false)|list|length %}
+<div class="ft-kpis">
+  <div class="ft-kpi"><div class="ft-kpi-ic" style="background:#EFF4FF;color:#1D4ED8"><i class="fas fa-clipboard-check"></i></div>
+    <div><div class="ft-kpi-lib">Tests</div><div class="ft-kpi-val">{{ tests|length }}</div><div class="ft-kpi-sous">{{ nb_conformes|default(conformes) }} conforme(s) · {{ nb_partiels|default(0) }} partiel(s) · {{ nb_non_testes|default(0) }} non testé(s)</div></div></div>
+  <div class="ft-kpi"><div class="ft-kpi-ic" style="background:#ECFDF3;color:#079455"><i class="fas fa-circle-check"></i></div>
+    <div class="flex-grow-1"><div class="ft-kpi-lib">Taux de conformité</div><div class="ft-kpi-val" style="color:{{ '#079455' if taux >= 80 else ('#DC6803' if taux >= 50 else '#D92D20') }}">{{ taux }} %</div>
+      <div class="ft-barre"><span style="width:{{ taux }}%;background:{{ '#17B26A' if taux >= 80 else ('#F79009' if taux >= 50 else '#F04438') }}"></span></div></div></div>
+  <div class="ft-kpi"><div class="ft-kpi-ic" style="background:#FFFAEB;color:#DC6803"><i class="fas fa-coins"></i></div>
+    <div><div class="ft-kpi-lib">Impact financier</div><div class="ft-kpi-val">{{ (impact_total or 0)|montant(decimales=0) }}</div><div class="ft-kpi-sous">estimé sur les écarts</div></div></div>
+  <div class="ft-kpi"><div class="ft-kpi-ic" style="background:#FEF3F2;color:#D92D20"><i class="fas fa-triangle-exclamation"></i></div>
+    <div><div class="ft-kpi-lib">Anomalies</div><div class="ft-kpi-val" style="color:{{ '#D92D20' if non_conformes else 'inherit' }}">{{ non_conformes }}</div>
+      <div class="ft-kpi-sous">{% if sans_corr %}<span style="color:#D92D20">{{ sans_corr }} sans action corrective</span>{% else %}toutes traitées{% endif %}</div></div></div>
+</div>
+
+<!-- TABS -->
+<ul class="nav nav-tabs ft-onglets mb-4" id="editorTabs" role="tablist">
+<li class="nav-item"><button class="nav-link active" id="info-tab" data-bs-toggle="tab" data-bs-target="#info" type="button" role="tab"><i class="fas fa-info-circle me-2"></i>Informations</button></li>
+<li class="nav-item"><button class="nav-link" id="lettre-mission-tab" data-bs-toggle="tab" data-bs-target="#lettre-mission" type="button" role="tab"><i class="fas fa-envelope-open-text me-2"></i>Lettre de mission</button></li>
+<li class="nav-item"><button class="nav-link" id="tests-tab" data-bs-toggle="tab" data-bs-target="#tests" type="button" role="tab"><i class="fas fa-check-double me-2"></i>Tests <span class="badge bg-secondary ms-2" id="testsCount">{{ tests|length }}</span></button></li>
+<li class="nav-item"><button class="nav-link" id="references-tab" data-bs-toggle="tab" data-bs-target="#references" type="button" role="tab"><i class="fas fa-link me-2"></i>Références</button></li>
+<li class="nav-item"><button class="nav-link" id="commentaires-tab" data-bs-toggle="tab" data-bs-target="#commentaires" type="button" role="tab"><i class="fas fa-comments me-2"></i>Commentaires <span class="badge bg-secondary ms-2" id="commentairesCount">0</span></button></li>
+<li class="nav-item"><button class="nav-link" id="preuves-tab" data-bs-toggle="tab" data-bs-target="#preuves" type="button" role="tab"><i class="fas fa-paperclip me-2"></i>Preuves</button></li>
+<li class="nav-item"><button class="nav-link" id="versions-tab" data-bs-toggle="tab" data-bs-target="#versions" type="button" role="tab"><i class="fas fa-code-branch me-2"></i>Versions</button></li>
+<li class="nav-item"><button class="nav-link" id="analytics-tab" data-bs-toggle="tab" data-bs-target="#analytics" type="button" role="tab"><i class="fas fa-chart-pie me-2"></i>Analyses</button></li>
+<li class="nav-item"><button class="nav-link" id="historique-tab" data-bs-toggle="tab" data-bs-target="#historique" type="button" role="tab"><i class="fas fa-history me-2"></i>Historique</button></li>
+</ul>
+
+<div class="tab-content" id="editorTabsContent">
+
+<!-- INFO TAB -->
+<div class="tab-pane fade show active" id="info" role="tabpanel">
+<div class="section-card">
+<div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-edit"></i></div><div><h3 class="mb-0">Informations générales</h3><p class="subtitle">Modifiez les propriétés de la feuille de travail</p></div></div><span class="status-badge {{ feuille.statut }}"><i class="fas fa-{{ 'pencil' if feuille.statut == 'brouillon' else 'play' if feuille.statut == 'en_cours' else 'check' if feuille.statut == 'termine' else 'check-double' }}"></i> {{ feuille.statut|title }}</span></div>
+<div class="section-body">
+<form id="infoForm"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row g-3"><div class="col-md-8"><label class="form-label fw-bold" for="titre">Titre <span class="text-danger">*</span></label><input type="text" class="form-control" id="titre" value="{{ feuille.titre }}" required></div><div class="col-md-4"><label class="form-label fw-bold" for="type_feuille">Type</label><select class="form-select" id="type_feuille"><option value="standard" {% if feuille.type_feuille == 'standard' %}selected{% endif %}>📄 Standard</option><option value="checklist" {% if feuille.type_feuille == 'checklist' %}selected{% endif %}>✅ Checklist</option><option value="test" {% if feuille.type_feuille == 'test' %}selected{% endif %}>🔬 Test</option><option value="analyse" {% if feuille.type_feuille == 'analyse' %}selected{% endif %}>📊 Analyse</option></select></div></div>
+<div class="mt-3"><label class="form-label fw-bold" for="description">Description</label><textarea class="form-control" id="description" rows="4">{{ feuille.description or '' }}</textarea></div>
+<div class="row g-3 mt-2"><div class="col-md-4"><label class="form-label fw-bold" for="statut">Statut</label><select class="form-select" id="statut"><option value="brouillon" {% if feuille.statut == 'brouillon' %}selected{% endif %}>📝 Brouillon</option><option value="en_cours" {% if feuille.statut == 'en_cours' %}selected{% endif %}>🔄 En cours</option><option value="termine" {% if feuille.statut == 'termine' %}selected{% endif %}>✅ Terminé</option><option value="valide" {% if feuille.statut == 'valide' %}selected{% endif %}>✓ Validé</option></select></div><div class="col-md-4"><label class="form-label fw-bold" for="priorite">Priorité</label><select class="form-select" id="priorite"><option value="basse" {% if feuille.priorite == 'basse' %}selected{% endif %}>🟢 Basse</option><option value="moyenne" {% if feuille.priorite == 'moyenne' %}selected{% endif %}>🟡 Moyenne</option><option value="haute" {% if feuille.priorite == 'haute' %}selected{% endif %}>🟠 Haute</option><option value="critique" {% if feuille.priorite == 'critique' %}selected{% endif %}>🔴 Critique</option></select></div><div class="col-md-4"><label class="form-label fw-bold" for="responsable_id">Responsable</label><select class="form-select" id="responsable_id"><option value="">-- Non assigné --</option>{% for user in users %}<option value="{{ user.id }}" {% if feuille.responsable_id == user.id %}selected{% endif %}>{{ user.username }}</option>{% endfor %}</select></div></div>
+<div class="mt-3"><label class="form-label fw-bold" for="tags">Tags</label><input type="text" class="form-control" id="tags" placeholder="audit, financier, conformité..." value="{{ feuille.contenu.tags|join(', ') if feuille.contenu and feuille.contenu.tags else '' }}"></div>
+<div class="ft-progression mt-3"><div class="d-flex justify-content-between align-items-center flex-wrap gap-3"><div><i class="fas fa-chart-line me-2"></i><strong>Progression :</strong> <span id="progressionValue">{{ feuille.progression }}</span>%</div><div class="progress-container" style="width:200px;"><div class="progress-fill" id="progressFillPreview" style="width:{{ feuille.progression }}%"></div></div><input type="range" class="progress-slider" style="width:200px;" id="progressionSlider" min="0" max="100" step="5" value="{{ feuille.progression }}" oninput="updateProgression(this.value)"{% if feuille.tests %} disabled title="Calculée automatiquement : part des tests réalisés, quel que soit leur résultat"{% endif %}>{% if feuille.tests %}<small class="text-secondary"><i class="fas fa-calculator me-1"></i>calculée à partir des tests</small>{% endif %}</div></div>
+<div class="d-flex justify-content-end gap-2 mt-4"><a href="{{ url_for('feuilles_travail_audit', audit_id=feuille.audit_id) }}" class="btn btn-secondary"><i class="fas fa-times me-2"></i>Annuler</a><button type="button" class="btn btn-primary" onclick="saveInfo()"><i class="fas fa-save me-2"></i>Enregistrer</button></div>
+
+{% if feuille.risque_id %}
+{% set risque = feuille.risque %}
+<div class="fk-card-modern mt-3">
+    <div class="fk-card-header" style="background:var(--bs-info);color:#fff;">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="header-icon-sm"><i class="fas fa-sitemap"></i></div>
+            <h5 class="mb-0 fw-semibold">Contexte GRC du risque <span class="badge ms-2 bg-white bg-opacity-25">{{ risque.reference }}</span></h5>
+            <button class="btn btn-sm btn-light ms-auto" onclick="actualiserContexteGRC()"><i class="fas fa-sync-alt me-1"></i> Actualiser</button>
+        </div>
+    </div>
+    <div class="fk-card-body">
+        <div class="row mb-3">
+            <div class="col-md-12">
+                <h6 class="fw-bold text-dark"><i class="fas fa-exclamation-triangle text-warning me-2"></i>Risque</h6>
+                <div class="info-grid-modern">
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-tag"></i> Référence</div><div class="info-item-value">{{ risque.reference }}</div></div>
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-text-width"></i> Intitulé</div><div class="info-item-value">{{ risque.intitule }}</div></div>
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-building"></i> Processus</div><div class="info-item-value">{{ risque.processus_concerne or 'Non spécifié' }}</div></div>
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-user"></i> Propriétaire</div><div class="info-item-value">{{ risque.proprietaire.username if risque.proprietaire else 'Non assigné' }}</div></div>
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-chart-bar"></i> Criticité</div><div class="info-item-value">{% set ev_r = (risque.evaluations|sort(attribute='created_at')|last) if risque.evaluations else none %}{% if ev_r %}{{ cot.badge_eval(ev_r) }} <span class="ms-1">{{ cot.brut_net_eval(ev_r, compact=True) }}</span>{% else %}{{ cot.badge(risque.niveau_criticite) }}{% endif %}</div></div>
+                    <div class="info-item-modern"><div class="info-item-label"><i class="fas fa-clock"></i> Dernière évaluation</div><div class="info-item-value">{% if risque.derniere_evaluation %}{{ risque.derniere_evaluation.created_at.strftime('%d/%m/%Y') }}<small class="text-muted d-block">Par: {{ risque.derniere_evaluation.createur.username if risque.derniere_evaluation.createur else 'Système' }}</small>{% else %}<span class="text-muted">Non évalué</span>{% endif %}</div></div>
+                </div>
+            </div>
+        </div>
+        {% set dispositifs = DispositifMaitrise.query.filter_by(risque_id=risque.id, is_archived=False).all() if DispositifMaitrise else [] %}
+        <div class="row mb-3">
+            <div class="col-md-12">
+                <h6 class="fw-bold text-dark"><i class="fas fa-shield-alt text-success me-2"></i>Dispositifs de Maîtrise ({{ dispositifs|length }}) {% if dispositifs|length > 0 %}<a href="{{ url_for('liste_dispositifs_risque', risque_id=risque.id) }}" class="btn btn-sm btn-outline-success ms-2" target="_blank"><i class="fas fa-external-link-alt me-1"></i>Voir tout</a>{% endif %}</h6>
+                {% if dispositifs %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover">
+                        <thead><tr><th>Référence</th><th>Nom</th><th>Couverture</th><th>Efficacité</th><th>Statut</th><th>Plans ouverts</th></tr></thead>
+                        <tbody>
+                            {% for dmr in dispositifs %}
+                            <tr>
+                                <td><code>{{ dmr.reference }}</code></td>
+                                <td>{{ dmr.nom|truncate(20) }}</td>
+                                <td><div class="d-flex align-items-center gap-1"><div class="progress" style="width:40px;height:4px;"><div class="progress-bar {% if dmr.couverture >= 4 %}bg-success{% elif dmr.couverture >= 3 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ (dmr.couverture / 5) * 100 }}%"></div></div><small>{{ dmr.couverture }}/5</small></div></td>
+                                <td><div class="d-flex align-items-center gap-1"><div class="progress" style="width:40px;height:4px;"><div class="progress-bar {% if dmr.efficacite_reelle >= 4 %}bg-success{% elif dmr.efficacite_reelle >= 3 %}bg-warning{% else %}bg-danger{% endif %}" style="width:{{ (dmr.efficacite_reelle / 5) * 100 }}%"></div></div><small>{{ dmr.efficacite_reelle }}/5</small></div></td>
+                                <td><span class="badge {% if dmr.statut == 'actif' %}bg-success{% elif dmr.statut == 'inactif' %}bg-secondary{% else %}bg-warning{% endif %}">{{ dmr.get_statut_label() if dmr.get_statut_label else dmr.statut }}</span></td>
+                                <td>{% set nb_plans = dmr.get_plans_action().filter_by(statut='en_cours').count() if dmr.get_plans_action else 0 %}{% if nb_plans > 0 %}<span class="badge bg-danger">{{ nb_plans }}</span>{% else %}<span class="badge bg-success">0</span>{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="alert alert-info py-2 mb-0"><i class="fas fa-info-circle me-2"></i>Aucun dispositif de maîtrise associé à ce risque. <a href="{{ url_for('nouveau_dispositif', risque_id=risque.id) }}" class="alert-link" target="_blank"><i class="fas fa-plus me-1"></i>Créer un dispositif</a></div>
+                {% endif %}
+            </div>
+        </div>
+        {% set controles = risque.controles if risque.controles else [] %}
+        <div class="row">
+            <div class="col-md-12">
+                <h6 class="fw-bold text-dark"><i class="fas fa-clipboard-check text-primary me-2"></i>Contrôles associés ({{ controles|length }})</h6>
+                {% if controles %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover">
+                        <thead><tr><th>Nom</th><th>Dernière CN1</th><th>Dernière CN2</th><th>Efficacité</th></tr></thead>
+                        <tbody>
+                            {% for controle in controles %}
+                            {% set cn1 = controle.get_dernier_resultat_cn1() if controle.get_dernier_resultat_cn1 else None %}
+                            {% set cn2 = controle.get_dernier_resultat_cn2() if controle.get_dernier_resultat_cn2 else None %}
+                            <tr>
+                                <td>{{ controle.nom|truncate(20) }}</td>
+                                <td>{% if cn1 %}<span class="badge {% if cn1.taux_conformite >= 80 %}bg-success{% elif cn1.taux_conformite >= 60 %}bg-warning{% else %}bg-danger{% endif %}">{{ "%.0f"|format(cn1.taux_conformite) }}%</span><small class="text-muted d-block">{{ cn1.date_execution.strftime('%d/%m/%Y') if cn1.date_execution else '' }}</small>{% else %}<span class="badge bg-secondary">Non exécuté</span>{% endif %}</td>
+                                <td>{% if cn2 %}<span class="badge {% if cn2.taux_conformite >= 80 %}bg-success{% elif cn2.taux_conformite >= 60 %}bg-warning{% else %}bg-danger{% endif %}">{{ "%.0f"|format(cn2.taux_conformite) }}%</span><small class="text-muted d-block">{{ cn2.date_execution.strftime('%d/%m/%Y') if cn2.date_execution else '' }}</small>{% else %}<span class="badge bg-secondary">Non exécuté</span>{% endif %}</td>
+                                <td><span class="badge {% if controle.efficacite >= 4 %}bg-success{% elif controle.efficacite >= 3 %}bg-warning{% else %}bg-danger{% endif %}">{{ controle.efficacite or 3 }}/5</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="alert alert-info py-2 mb-0"><i class="fas fa-info-circle me-2"></i>Aucun contrôle associé à ce risque.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+</form>
+</div></div></div>
+
+<!-- LETTRE MISSION TAB -->
+<div class="tab-pane fade" id="lettre-mission" role="tabpanel">
+<div class="section-card">
+<div class="section-header"><div class="section-title"><div class="section-title-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706)"><i class="fas fa-envelope-open-text"></i></div><div><h3>Lettre de mission</h3><p class="subtitle">Document officiel définissant le périmètre et les objectifs de la mission d'audit</p></div></div><div class="d-flex gap-2 flex-wrap"><button class="btn btn-sm btn-outline-primary" onclick="genererLettreMission(event)"><i class="fas fa-magic me-1"></i> Générer</button><button class="btn btn-sm btn-success" onclick="exporterLettreMission()"><i class="fas fa-file-pdf me-1"></i> PDF</button><button class="btn btn-sm btn-primary" onclick="sauvegarderLettreMission()"><i class="fas fa-save me-1"></i> Sauvegarder</button><button class="btn btn-sm btn-outline-info" onclick="envoyerLettreParEmail()"><i class="fas fa-envelope me-1"></i> Envoyer</button><button class="btn btn-sm btn-outline-secondary" onclick="apercuLettreMission()"><i class="fas fa-eye me-1"></i> Aperçu</button></div></div>
+<div class="section-body"><form id="lettreMissionForm"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="row mb-4"><div class="col-12"><div class="p-3 bg-secondary bg-opacity-10 rounded-3"><div class="row g-3"><div class="col-md-8"><h5 class="mb-2"><i class="fas fa-user me-2"></i>Destinataires</h5><div class="mb-2"><label class="form-label fw-bold" for="missionDestinataire">À l'attention de</label><input type="text" class="form-control" id="missionDestinataire" placeholder="Nom, prénom, fonction"></div><div class="mb-2"><label class="form-label fw-bold" for="missionSociete">Société / Service</label><input type="text" class="form-control" id="missionSociete" placeholder="Nom de la société ou du service"></div></div><div class="col-md-4"><h5 class="mb-2"><i class="fas fa-info-circle me-2"></i>Informations</h5><div class="mb-2"><label class="form-label fw-bold" for="missionDate">Date d'émission</label><input type="date" class="form-control" id="missionDate"></div><div class="mb-2"><label class="form-label fw-bold" for="missionReference">Référence</label><input type="text" class="form-control" id="missionReference" placeholder="LM-XXX-001"></div></div></div></div></div></div>
+<div class="row g-3 mb-4"><div class="col-md-6"><label class="form-label fw-bold" for="missionModele"><i class="fas fa-heading me-2"></i>Modèle d'en-tête</label><select class="form-select" id="missionModele"></select><small class="text-secondary">En-têtes et e-mail préparés pour votre organisation par l'administrateur Egalyx.</small></div><div class="col-md-6"><label class="form-label fw-bold"><i class="fas fa-paper-plane me-2"></i>Envois</label><div id="lettreHistorique"><span class="text-secondary small">…</span></div></div></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionObjet"><i class="fas fa-tag me-2"></i>Objet de la mission</label><input type="text" class="form-control" id="missionObjet" placeholder="Ex: Mission d'audit des états financiers 2024"></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionIntroduction"><i class="fas fa-align-left me-2"></i>Introduction / Contexte</label><textarea class="form-control" id="missionIntroduction" rows="4"></textarea></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionObjectifs"><i class="fas fa-bullseye me-2"></i>Objectifs de la mission</label><textarea class="form-control" id="missionObjectifs" rows="4"></textarea></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionPerimetre"><i class="fas fa-globe me-2"></i>Périmètre de l'audit</label><textarea class="form-control" id="missionPerimetre" rows="3"></textarea></div>
+<div class="mb-4"><label class="form-label fw-bold"><i class="fas fa-calendar-alt me-2"></i>Calendrier prévisionnel</label><div class="row g-3"><div class="col-md-4"><input type="date" class="form-control" id="missionDateDebut"><small class="text-secondary">Date de début prévue</small></div><div class="col-md-4"><input type="date" class="form-control" id="missionDateFin"><small class="text-secondary">Date de fin prévue</small></div><div class="col-md-4"><input type="text" class="form-control" id="missionDuree" placeholder="5 jours"><small class="text-secondary">Durée estimée</small></div></div></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionEquipe"><i class="fas fa-users me-2"></i>Équipe d'audit</label><textarea class="form-control" id="missionEquipe" rows="3"></textarea></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionLivrables"><i class="fas fa-file-alt me-2"></i>Livrables</label><textarea class="form-control" id="missionLivrables" rows="3"></textarea></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionModalites"><i class="fas fa-clipboard-list me-2"></i>Modalités pratiques</label><textarea class="form-control" id="missionModalites" rows="3"></textarea></div>
+<div class="mb-4"><div class="form-check"><input class="form-check-input" type="checkbox" id="missionConfidentialite" checked><label class="form-check-label fw-bold" for="missionConfidentialite"><i class="fas fa-lock me-2"></i>Clause de confidentialité</label></div><textarea class="form-control mt-2" id="missionConfidentialiteTexte" rows="3">Les informations recueillies dans le cadre de cette mission sont confidentielles et ne pourront être divulguées à des tiers sans autorisation préalable.</textarea></div>
+<div class="mb-4"><label class="form-label fw-bold" for="missionEmetteur"><i class="fas fa-signature me-2"></i>Émetteur de la lettre</label><input type="text" class="form-control" id="missionEmetteur" placeholder="Nom, prénom et fonction"><small class="text-secondary">Personne autorisée à signer la lettre de mission</small></div>
+</form></div></div></div>
+
+<!-- TESTS TAB -->
+<div class="tab-pane fade" id="tests" role="tabpanel">
+<div class="section-card">
+<div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-check-double"></i></div><div><h3 class="mb-0">Tests de contrôle</h3><p class="subtitle">Documentez les procédures de test et leurs résultats</p></div></div><div class="d-flex gap-2 flex-wrap"><button class="btn btn-primary" onclick="ouvrirModalAjoutTest()"><i class="fas fa-plus me-2"></i>Ajouter un test</button><button class="btn btn-outline-success btn-sm" onclick="exporterTests()"><i class="fas fa-file-export me-1"></i>Exporter</button></div></div>
+<div class="section-body p-3">
+{% if nb_alertes_critiques|default(0) > 0 %}
+<div class="alert alert-danger alert-dismissible fade show alerte-risque-critique" role="alert">
+  <div class="d-flex align-items-start">
+    <div class="me-3"><i class="fas fa-exclamation-triangle fa-2x"></i></div>
+    <div class="flex-grow-1">
+      <h5 class="alert-heading">⚠️ Risques critiques sans test de contrôle !</h5>
+      <p class="mb-1"><strong>{{ nb_alertes_critiques }}</strong> risque(s) critique(s) ne sont pas couverts par un test de contrôle.</p>
+      <div class="mt-2">
+        {% for alerte in alertes_risques_critiques %}
+        <span class="badge bg-danger me-1 mb-1" title="{{ alerte.intitule }}">{{ alerte.reference }} - {{ alerte.intitule[:30] }}{% if alerte.intitule|length > 30 %}...{% endif %} <span class="badge bg-dark ms-1">Score: {{ alerte.score }}/16</span></span>
+        {% endfor %}
+      </div>
+      <hr>
+      <p class="mb-0"><i class="fas fa-lightbulb me-1"></i><strong>Recommandation :</strong> Créez des tests de contrôle pour ces risques critiques. <a href="#" onclick="creerTestsPourRisquesCritiques();return false;" class="alert-link">Créer des tests automatiquement</a></p>
+    </div>
+  </div>
+  <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="row mb-3">
+  <div class="col-md-3 col-sm-6 mb-2"><div class="card bg-light"><div class="card-body text-center"><h5 class="mb-0">{{ nb_risques_total|default(0) }}</h5><small class="text-secondary">Risques critiques total</small></div></div></div>
+  <div class="col-md-3 col-sm-6 mb-2"><div class="card bg-success bg-opacity-10"><div class="card-body text-center"><h5 class="mb-0 text-success">{{ nb_risques_couverts|default(0) }}</h5><small class="text-secondary">Risques couverts</small></div></div></div>
+  <div class="col-md-3 col-sm-6 mb-2"><div class="card bg-danger bg-opacity-10"><div class="card-body text-center"><h5 class="mb-0 text-danger">{{ nb_alertes_critiques|default(0) }}</h5><small class="text-secondary">Non couverts</small></div></div></div>
+  <div class="col-md-3 col-sm-6 mb-2"><div class="card bg-primary bg-opacity-10"><div class="card-body text-center"><h5 class="mb-0 text-primary">{{ taux_couverture_risques|default(0) }}%</h5><small class="text-secondary">Taux de couverture</small></div></div></div>
+</div>
+
+<div class="row mb-3">
+  <div class="col-md-4"><label class="form-label fw-bold" for="filtreCriticite"><i class="fas fa-filter me-1"></i>Filtrer par criticité</label><select class="form-select" id="filtreCriticite" onchange="filtrerTests()"><option value="tous">📊 Tous les tests</option><option value="critique">🔴 Critique</option><option value="eleve">🟠 Élevé</option><option value="moyen">🟡 Moyen</option><option value="faible">🟢 Faible</option><option value="sans">⚪ Sans risque</option></select></div>
+  <div class="col-md-4"><label class="form-label fw-bold" for="filtreResultat"><i class="fas fa-check-circle me-1"></i>Filtrer par résultat</label><select class="form-select" id="filtreResultat" onchange="filtrerTests()"><option value="tous">📊 Tous les résultats</option><option value="conforme">✅ Conforme</option><option value="non_conforme">❌ Non conforme</option><option value="partiellement_conforme">⚠️ Partiellement conforme</option><option value="non_testé">⏳ Non testé</option></select></div>
+  <div class="col-md-4 d-flex align-items-end"><button class="btn btn-outline-secondary w-100" onclick="reinitialiserFiltres()"><i class="fas fa-undo me-1"></i>Réinitialiser</button></div>
+</div>
+
+<div id="testsContainer">
+{% for test in tests %}
+{#- Priorité au niveau calculé à la volée (reflète le NET des risques associés) -#}
+{%- set niveau_test_source = test.niveau_criticite_calcule if test.niveau_criticite_calcule is defined else test.niveau_criticite -%}
+{%- set niveau_test_norm = (niveau_test_source or 'moyen')|lower -%}
+{%- set niveau_test_canonique = 'critique' if 'critique' in niveau_test_norm
+                            else 'eleve' if 'élev' in niveau_test_norm or 'elev' in niveau_test_norm
+                            else 'moyen' if 'moyen' in niveau_test_norm
+                            else 'faible' -%}
+{#- Récupération des risques enrichis NET (fallback sur brut si la route n'a pas encore été mise à jour) -#}
+{%- set risques_du_test = test.risques_associes_enrichis if test.risques_associes_enrichis is defined else test.risques_associes -%}
+<div class="card test-card mb-3 {% if test.resultat == 'conforme' %}conforme{% elif test.resultat == 'non_conforme' %}non_conforme{% elif test.resultat == 'partiellement_conforme' %}partiellement_conforme{% else %}non_testé{% endif %}"
+     data-test-id="{{ test.id }}"
+     data-criticite="{{ niveau_test_canonique }}"
+     data-resultat="{{ test.resultat or 'non_testé' }}">
+<div class="card-header bg-transparent d-flex justify-content-between align-items-center border-bottom">
+  <div>
+    <span class="badge bg-primary me-2">Test #{{ loop.index }}</span>
+    <strong>{{ test.objet_test }}</strong>
+    {% if test.niveau_criticite %}<span class="criticite-badge {{ niveau_test_canonique }} ms-2">{{ niveau_test_canonique|upper }}</span>{% endif %}
+    {% if test.taux_reussite is not none %}<span class="badge {{ 'bg-success' if test.taux_reussite >= 80 else 'bg-warning' if test.taux_reussite >= 50 else 'bg-danger' }} ms-2">{{ test.taux_reussite }}%</span>{% endif %}
+    <span class="badge bg-secondary ms-2" id="nbRisquesBadge-{{ test.id }}"><i class="fas fa-shield-alt me-1"></i>{{ risques_du_test|length }}</span>
+  </div>
+  <div class="btn-group btn-group-sm" role="group">
+    <button class="btn btn-outline-info" onclick="voirDetailTest({{ test.id }})"><i class="fas fa-eye"></i></button>
+    <button class="btn btn-outline-primary" onclick="editTest({{ test.id }})"><i class="fas fa-edit"></i></button>
+    <button class="btn btn-outline-danger" onclick="deleteTest({{ test.id }})"><i class="fas fa-trash"></i></button>
+    <button class="btn btn-outline-secondary" onclick="voirHistoriqueRisques({{ test.id }})"><i class="fas fa-history"></i></button>
+  </div>
+</div>
+<div class="card-body">
+  <div class="row g-2">
+    <div class="col-md-6"><div class="small text-secondary">Procédure</div><div class="test-procedure-box">{{ test.procedure or '-' }}</div></div>
+    <div class="col-md-6"><div class="small text-secondary">Échantillon</div><div class="test-procedure-box">{{ test.echantillon or '-' }}</div></div>
+  </div>
+  <div class="mt-2">
+    <div class="small text-secondary">Risques associés</div>
+    <div class="d-flex flex-wrap gap-1 mt-1">
+      {% if risques_du_test %}
+        {% for risque in risques_du_test %}
+          {#- Si enrichi : .niveau_criticite est canonique, .niveau_net_libelle = libellé NET, .couleur déjà calculée -#}
+          {%- set niveau_risque_canonique = risque.niveau_criticite if risque.niveau_net_libelle is not defined
+                                             else ('critique' if 'critique' in (risque.niveau_net_libelle|lower)
+                                                   else 'eleve' if 'élev' in (risque.niveau_net_libelle|lower) or 'elev' in (risque.niveau_net_libelle|lower)
+                                                   else 'moyen' if 'moyen' in (risque.niveau_net_libelle|lower)
+                                                   else 'faible') -%}
+          {%- set libelle_affichage = risque.niveau_net_libelle if risque.niveau_net_libelle is defined else risque.niveau_criticite -%}
+          {%- set couleur_affichage = cotation_style(libelle_affichage).hex -%}
+          <span class="risque-badge {{ niveau_risque_canonique }}"
+                title="{{ risque.reference }} - {{ risque.intitule }}"
+                style="background:{{ couleur_affichage }};">
+            {{ risque.reference }}
+            <span class="badge bg-white text-dark ms-1">{{ (libelle_affichage or '')|upper }}</span>
+            {% if risque.est_revaluation %}<span class="badge bg-warning text-dark ms-1">N-1</span>{% endif %}
+          </span>
+        {% endfor %}
+      {% else %}
+        <span class="text-muted small">Aucun risque associé</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="row g-2 mt-2">
+    <div class="col-md-3"><div class="small text-secondary">Résultat</div>
+      <select class="form-select form-select-sm resultat-select" data-test-id="{{ test.id }}">
+        <option value="non_testé" {% if test.resultat == 'non_testé' %}selected{% endif %}>⏳ Non testé</option>
+        <option value="conforme" {% if test.resultat == 'conforme' %}selected{% endif %}>✅ Conforme</option>
+        <option value="non_conforme" {% if test.resultat == 'non_conforme' %}selected{% endif %}>❌ Non conforme</option>
+        <option value="partiellement_conforme" {% if test.resultat == 'partiellement_conforme' %}selected{% endif %}>⚠️ Partiellement conforme</option>
+        <option value="na" {% if test.resultat == 'na' %}selected{% endif %}>N/A</option>
+      </select>
+    </div>
+    <div class="col-md-9"><div class="small text-secondary">Observations</div><textarea class="form-control form-control-sm observations-text" rows="2" data-test-id="{{ test.id }}">{{ test.observations or '' }}</textarea></div>
+  </div>
+  <div class="mt-3 border-top pt-3" id="erreursContainer-{{ test.id }}">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0"><i class="fas fa-exclamation-triangle text-danger me-1"></i>Écarts constatés <span class="badge bg-danger" id="erreursCount-{{ test.id }}">{{ test.nb_erreurs_trouvees or 0 }}</span></h6>
+      <button class="btn btn-sm btn-outline-danger" onclick="ouvrirModalErreur({{ test.id }})"><i class="fas fa-plus me-1"></i>Ajouter un écart</button>
+    </div>
+    <div id="erreursList-{{ test.id }}" class="mt-2">
+      {% if test.erreurs %}
+        {% for erreur in test.erreurs %}
+        <div class="erreur-item gravite-{{ erreur.gravite }} etat-{{ erreur.etat }}" data-erreur-id="{{ erreur.id }}">
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="flex-grow-1">
+              <div class="d-flex flex-wrap align-items-center gap-1">
+                <span class="badge {{ get_gravite_badge(erreur.gravite) }}">{{ erreur.gravite|upper }}</span>
+                <span class="badge {{ get_etat_badge(erreur.etat) }}">{{ erreur.etat|upper }}</span>
+                <span class="badge bg-light text-dark">{{ get_categorie_label(erreur.categorie) }}</span>
+                <span class="text-dark">{{ erreur.description }}</span>
+              </div>
+              {% if erreur.impact_financier %}<div class="text-muted small mt-1">💰 Impact financier: {{ erreur.impact_financier|montant }}</div>{% endif %}
+              {% if erreur.correction_proposee %}<div class="text-success small">🔧 Correction: {{ erreur.correction_proposee }}</div>{% endif %}
+              {% if erreur.cause_racine %}<div class="text-muted small">🔍 Cause: {{ erreur.cause_racine }}</div>{% endif %}
+            </div>
+            <div class="btn-group btn-group-sm ms-2 flex-shrink-0">
+              <button class="btn btn-outline-primary" onclick="ouvrirModalErreur({{ test.id }}, {{ erreur.id }})"><i class="fas fa-edit"></i></button>
+              <button class="btn btn-outline-danger" onclick="supprimerErreur({{ erreur.id }})"><i class="fas fa-trash"></i></button>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-muted small">Aucun écart constaté pour ce test.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
+{% else %}
+<div class="text-center py-5"><i class="fas fa-clipboard-list fa-3x text-secondary mb-3"></i><h5>Aucun test</h5><p class="text-secondary">Ajoutez des tests pour documenter vos contrôles.</p><button class="btn btn-primary" onclick="ouvrirModalAjoutTest()"><i class="fas fa-plus me-2"></i>Premier test</button></div>
+{% endfor %}
+</div>
+</div></div></div>
+
+<!-- REFERENCES TAB -->
+<div class="tab-pane fade" id="references" role="tabpanel"><div class="section-card"><div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-link"></i></div><div><h3 class="mb-0">Références croisées</h3><p class="subtitle">Liez cette feuille à d'autres éléments de l'audit</p></div></div><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalAjouterReference"><i class="fas fa-plus me-2"></i>Ajouter une référence</button></div><div class="section-body p-4" id="referencesContainer"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement des références...</p></div></div></div></div>
+
+<!-- COMMENTAIRES TAB -->
+<div class="tab-pane fade" id="commentaires" role="tabpanel"><div class="section-card"><div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-comments"></i></div><div><h3 class="mb-0">Commentaires collaboratifs</h3><p class="subtitle">Discutez avec l'équipe, mentionnez des collègues</p></div></div><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalAjouterCommentaire"><i class="fas fa-plus me-2"></i>Nouveau commentaire</button></div><div class="section-body p-4" id="commentairesContainer"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement des commentaires...</p></div></div></div></div>
+
+<!-- PREUVES TAB -->
+<div class="tab-pane fade" id="preuves" role="tabpanel"><div class="section-card"><div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-paperclip"></i></div><div><h3 class="mb-0">Preuves et pièces justificatives</h3><p class="subtitle">Joignez des documents pour étayer vos conclusions</p></div></div></div><div class="section-body p-4"><form id="uploadForm" enctype="multipart/form-data" class="mb-4"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="input-group"><input type="file" class="form-control" name="fichier" id="fichierUpload" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" multiple><button type="submit" class="btn btn-success"><i class="fas fa-upload me-1"></i>Uploader</button></div><small class="text-secondary">Formats acceptés : PDF, DOC, DOCX, XLS, XLSX, JPG, PNG</small></form><div class="row g-3" id="preuvesList">{% set preuves_list = feuille.pieces_jointes.split(',') if feuille.pieces_jointes else [] %}{% for preuve in preuves_list if preuve %}{% set _ext = (preuve.rsplit('.', 1)[-1] if '.' in preuve else '')|lower %}{% set _nom = preuve.split('_', 2)[-1] if (preuve[:8].isdigit() and preuve[8:9] == '_' and preuve[9:15].isdigit() and preuve[15:16] == '_') else preuve %}<div class="col-md-6 col-lg-4"><div class="preuve-fichier"><i class="fas {{ {'pdf': 'fa-file-pdf text-danger', 'doc': 'fa-file-word text-primary', 'docx': 'fa-file-word text-primary', 'xls': 'fa-file-excel text-success', 'xlsx': 'fa-file-excel text-success', 'jpg': 'fa-file-image text-info', 'jpeg': 'fa-file-image text-info', 'png': 'fa-file-image text-info'}.get(_ext, 'fa-file-alt text-primary') }} preuve-icone"></i><div class="preuve-texte" title="{{ preuve }}"><span class="preuve-nom">{{ _nom.rsplit('.', 1)[0].replace('_', ' ') }}</span><small class="preuve-meta">{{ _ext|upper }}{% if _nom != preuve %} · ajouté le {{ preuve[6:8] }}/{{ preuve[4:6] }}/{{ preuve[:4] }}{% endif %}</small></div><div class="preuve-actions"><a href="{{ url_for('download_preuve', filename=preuve) }}" class="btn btn-sm btn-outline-primary" target="_blank" title="Télécharger"><i class="fas fa-download"></i></a><button type="button" class="btn btn-sm btn-outline-danger" data-preuve="{{ preuve }}" onclick="supprimerPreuve(this.dataset.preuve)" title="Supprimer"><i class="fas fa-trash"></i></button></div></div></div>{% else %}<div class="col-12 text-center py-5"><i class="fas fa-paperclip fa-3x text-secondary mb-3"></i><p>Aucune preuve attachée.</p></div>{% endfor %}</div></div></div></div>
+
+<!-- VERSIONS TAB -->
+<div class="tab-pane fade" id="versions" role="tabpanel"><div class="section-card"><div class="section-header"><div class="section-title"><div class="section-title-icon"><i class="fas fa-code-branch"></i></div><div><h3 class="mb-0">Historique des versions</h3><p class="subtitle">Suivez l'évolution de votre feuille de travail</p></div></div><button class="btn btn-primary" onclick="saveVersion()"><i class="fas fa-save me-2"></i>Sauvegarder la version</button></div><div class="section-body p-4" id="versionsContainer"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement des versions...</p></div></div></div></div>
+
+<!-- ANALYTICS TAB -->
+<div class="tab-pane fade" id="analytics" role="tabpanel">
+<div class="row"><div class="col-12"><div class="chart-container"><h4 class="mb-3"><i class="fas fa-chart-line text-primary me-2"></i>Évolution des tests</h4><canvas id="evolutionChart" height="100"></canvas></div></div></div>
+<div class="row"><div class="col-md-6"><div class="chart-container"><h4 class="mb-3"><i class="fas fa-chart-pie text-primary me-2"></i>Répartition des résultats</h4><canvas id="resultatsChart" height="200"></canvas></div></div><div class="col-md-6"><div class="chart-container"><h4 class="mb-3"><i class="fas fa-chart-bar text-primary me-2"></i>Niveaux de criticité</h4><canvas id="criticiteChart" height="200"></canvas></div></div></div>
+<div class="row mt-3" id="analyticsErreurs">
+  <div class="col-12"><div class="chart-container"><h4 class="mb-3"><i class="fas fa-exclamation-triangle text-danger me-2"></i>Analyse des écarts <span class="badge bg-danger ms-2" id="totalErreursStats">0</span></h4><div class="row g-3" id="statsErreursContainer"><div class="col-12 text-center py-3"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement des statistiques...</p></div></div></div></div>
+  <div class="col-md-6"><div class="chart-container"><h5 class="mb-3"><i class="fas fa-chart-pie text-danger me-2"></i>Répartition par gravité</h5><canvas id="graviteChart" height="200"></canvas></div></div>
+  <div class="col-md-6"><div class="chart-container"><h5 class="mb-3"><i class="fas fa-chart-bar text-danger me-2"></i>Par catégorie</h5><canvas id="categorieChart" height="200"></canvas></div></div>
+</div>
+<div class="row mt-3">
+  <div class="col-12"><div class="chart-container"><h4 class="mb-3"><i class="fas fa-shield-alt text-purple me-2"></i>Couverture des risques <span class="badge bg-purple ms-2" id="tauxCouvertureRisques">0%</span></h4><div class="row g-3" id="couvertureRisquesContainer"><div class="col-12 text-center py-3"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement de la couverture des risques...</p></div></div></div></div>
+  <div class="col-md-6"><div class="chart-container"><h5 class="mb-3"><i class="fas fa-chart-bar text-purple me-2"></i>Tests par niveau de risque</h5><canvas id="couvertureRisquesChart" height="200"></canvas></div></div>
+  <div class="col-md-6"><div class="chart-container"><h5 class="mb-3"><i class="fas fa-table text-purple me-2"></i>Détail des risques couverts</h5><div id="risquesCouvertsList" class="small"><div class="text-muted text-center py-3">Chargement...</div></div></div></div>
+</div>
+</div>
+
+<!-- HISTORIQUE TAB -->
+<div class="tab-pane fade" id="historique" role="tabpanel"><div class="section-card"><div class="section-header"><div class="section-title"><div class="section-title-icon" style="background:linear-gradient(135deg,#6b7280,#4b5563)"><i class="fas fa-history"></i></div><div><h3 class="mb-0">Historique des modifications</h3><p class="subtitle">Suivez toutes les modifications des risques associés aux tests</p></div></div></div><div class="section-body p-4" id="historiqueContainer"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-2">Chargement de l'historique...</p></div></div></div></div>
+
+</div><!-- end tab-content -->
+</div></div></div>
+
+<!-- MODALS -->
+
+<!-- MODAL AJOUTER/MODIFIER TEST -->
+<div class="modal fade" id="modalAjouterTest" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-xl">
+<div class="modal-content">
+<div class="modal-header bg-primary text-white">
+<h5 class="modal-title"><i class="fas fa-clipboard-list me-2"></i><span id="modalTestTitle">Documentation complète du test</span></h5>
+<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+</div>
+<div class="modal-body">
+<form id="testCompletForm">
+<input type="hidden" id="editTestId" value="">
+<ul class="nav nav-tabs mb-3" role="tablist">
+<li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-general"><i class="fas fa-info-circle"></i> Général</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-procedure"><i class="fas fa-tasks"></i> Procédure</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-echantillon"><i class="fas fa-chart-pie"></i> Échantillon</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-resultat"><i class="fas fa-chart-line"></i> Résultat</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-risque"><i class="fas fa-shield-alt"></i> Risques</a></li>
+<li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-correction"><i class="fas fa-wrench"></i> Correction</a></li>
+</ul>
+<div class="tab-content">
+
+<div class="tab-pane fade show active" id="tab-general">
+<div class="row g-3">
+<div class="col-12"><label class="form-label fw-bold" for="testObjet">Objet du test <span class="text-danger">*</span></label><input type="text" class="form-control" id="testObjet" required placeholder="Ex: Vérification des signatures"></div>
+<div class="col-12"><label class="form-label fw-bold" for="testObjectif">Objectif du contrôle</label><textarea class="form-control" id="testObjectif" rows="2"></textarea></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testReferenceNorme">Référence norme</label><input type="text" class="form-control" id="testReferenceNorme"></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testDifficulte">Difficulté</label><select class="form-select" id="testDifficulte"><option value="facile">🟢 Facile</option><option value="moyen" selected>🟡 Moyen</option><option value="difficile">🔴 Difficile</option></select></div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="tab-procedure">
+<div class="mb-3"><label class="form-label fw-bold" for="testProcedure">Procédure détaillée</label><textarea class="form-control" id="testProcedure" rows="5"></textarea></div>
+<div class="mb-3"><label class="form-label fw-bold" for="testCriteresAcceptation">Critères d'acceptation</label><textarea class="form-control" id="testCriteresAcceptation" rows="3"></textarea></div>
+<div class="mb-3"><label class="form-label fw-bold" for="testEtapesCles">Étapes clés</label><textarea class="form-control" id="testEtapesCles" rows="3"></textarea></div>
+</div>
+
+<div class="tab-pane fade" id="tab-echantillon">
+<div class="row g-3">
+<div class="col-12"><label class="form-label fw-bold" for="testEchantillon">Description de l'échantillon</label><textarea class="form-control" id="testEchantillon" rows="2"></textarea></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testMethodeEchantillon">Méthode d'échantillonnage</label><select class="form-select" id="testMethodeEchantillon"><option value="aleatoire">🎲 Aléatoire simple</option><option value="cible" selected>🎯 Ciblé (jugement)</option><option value="statistique">📊 Statistique</option><option value="exhaustif">📋 Exhaustif (100%)</option><option value="stratifié">📊 Stratifié</option></select></div>
+<div class="col-md-3"><label class="form-label fw-bold" for="testTailleEchantillon">Taille échantillon</label><input type="number" class="form-control" id="testTailleEchantillon"></div>
+<div class="col-md-3"><label class="form-label fw-bold" for="testPopulationTotale">Population totale</label><input type="number" class="form-control" id="testPopulationTotale"></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testPeriode">Période couverte</label><input type="text" class="form-control" id="testPeriode"></div>
+<div class="col-12"><button type="button" class="btn btn-outline-info btn-sm" onclick="calculerEchantillonAuto()"><i class="fas fa-calculator me-1"></i>Auto-calculer échantillon (ISO 2859)</button></div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="tab-resultat">
+<div class="row g-3">
+<div class="col-md-4"><label class="form-label fw-bold" for="testResultat">Résultat</label><select class="form-select" id="testResultat"><option value="non_testé" selected>⏳ Non testé</option><option value="conforme">✅ Conforme</option><option value="non_conforme">❌ Non conforme</option><option value="partiellement_conforme">⚠️ Partiellement conforme</option><option value="na">N/A</option></select></div>
+<div class="col-md-4"><label class="form-label fw-bold" for="testClassificationAnomalie">Classification</label><select class="form-select" id="testClassificationAnomalie"><option value="">-- Sélectionner --</option><option value="mineure">📝 Mineure</option><option value="majeure">⚠️ Majeure</option><option value="critique">🔴 Critique</option></select></div>
+<div class="col-md-4"><label class="form-label fw-bold" for="testImpactFinancier">Impact financier ({{ devise() }})</label><input type="number" class="form-control" id="testImpactFinancier" step="0.01"></div>
+<div class="col-12"><label class="form-label fw-bold" for="testObservations">Observations</label><textarea class="form-control" id="testObservations" rows="3"></textarea></div>
+<div class="col-12"><label class="form-label fw-bold" for="testEcartConstate">Écart constaté</label><textarea class="form-control" id="testEcartConstate" rows="3"></textarea></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testNbElements">Éléments testés</label><input type="number" class="form-control" id="testNbElements" placeholder="Nombre d'éléments testés" oninput="calculerTauxReussiteAuto()"></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testNbErreurs">Écarts constatés</label><input type="number" class="form-control" id="testNbErreurs" placeholder="Nombre d'écarts" oninput="calculerTauxReussiteAuto()"></div>
+<div class="col-12 mt-2" id="tauxReussiteAlerte"></div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="tab-risque">
+<div class="row g-3">
+  <div class="col-12">
+    <label class="form-label fw-bold"><i class="fas fa-link me-1"></i>Risques associés <span class="badge bg-primary ms-2" id="nbRisquesSelect">0</span></label>
+    <div class="d-flex gap-2 mb-2 flex-wrap">
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="filtrerRisquesParNiveau('')">Tous</button>
+      <button type="button" class="btn btn-sm btn-outline-danger" onclick="filtrerRisquesParNiveau('critique')">🔴 Critiques NET</button>
+      <button type="button" class="btn btn-sm btn-outline-warning" onclick="filtrerRisquesParNiveau('eleve')">🟠 Élevés NET</button>
+      <button type="button" class="btn btn-sm btn-outline-info" onclick="filtrerRisquesParNiveau('moyen')">🟡 Moyens NET</button>
+      <button type="button" class="btn btn-sm btn-outline-success" onclick="filtrerRisquesParNiveau('faible')">🟢 Faibles NET</button>
+      <input type="text" class="form-control form-control-sm" style="max-width:250px;" placeholder="Rechercher..." id="rechercheRisque" oninput="rechercherRisque()">
+    </div>
+    <div class="border rounded p-3" style="max-height:400px;overflow-y:auto;">
+      <div class="row g-2" id="risquesCheckboxList">
+        {% for risque in risques_disponibles %}
+        {% set niveau_lower = risque.niveau_net|lower %}
+        {% set couleur = cotation_style(risque.niveau_net).hex %}
+        {% set icone = 'fa-fire' if 'critique' in niveau_lower
+                       else 'fa-exclamation-triangle' if 'élevé' in niveau_lower or 'eleve' in niveau_lower
+                       else 'fa-exclamation-circle' if 'moyen' in niveau_lower
+                       else 'fa-shield-alt' if 'faible' in niveau_lower
+                       else 'fa-question-circle' %}
+        <div class="col-md-6 risque-checkbox-item"
+             data-risque-id="{{ risque.id }}"
+             data-niveau="{{ risque.niveau_net }}"
+             data-niveau-brut="{{ risque.niveau_criticite_brut }}"
+             data-score-net="{{ risque.score_net }}"
+             data-score-brut="{{ risque.score_risque_brut }}"
+             data-couleur="{{ couleur }}"
+             data-reference="{{ risque.reference }}"
+             data-intitule="{{ risque.intitule }}"
+             data-impact="{{ risque.impact }}"
+             data-probabilite="{{ risque.probabilite }}"
+             data-campagne="{{ risque.campagne_nom }}"
+             data-est-revaluation="{{ 'true' if risque.est_revaluation else 'false' }}">
+          <label class="d-flex align-items-start gap-2 p-2 border rounded" style="border-left:4px solid {{ couleur }}!important;cursor:pointer;">
+            <input type="checkbox" class="form-check-input mt-1 risque-checkbox" value="{{ risque.id }}" onchange="onRisqueCheckboxChange(this)">
+            <div class="flex-grow-1" style="min-width:0;">
+              <div class="d-flex align-items-center gap-1 mb-1 flex-wrap">
+                <strong class="small">{{ risque.reference }}</strong>
+                <span class="badge" style="background:{{ couleur }};color:#fff;font-size:.6rem;"><i class="fas {{ icone }} me-1"></i>{{ risque.niveau_net }}</span>
+                {% if risque.est_revaluation %}<span class="badge bg-warning text-dark" style="font-size:.6rem;"><i class="fas fa-clock me-1"></i>N-1</span>{% endif %}
+              </div>
+              <div class="small text-truncate" title="{{ risque.intitule }}">{{ risque.intitule }}</div>
+              <div class="small text-muted">Net <strong style="color:{{ couleur }};">{{ cot.fmt(risque.score_net) }}</strong>{% if risque.score_risque_brut %} · brut {{ cot.fmt(risque.score_risque_brut) }}{% endif %}{% if risque.campagne_nom %} • <i class="fas fa-clipboard-list"></i> {{ risque.campagne_nom|truncate(20) }}{% endif %}</div>
+            </div>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+      {% if not risques_disponibles %}
+      <div class="text-center py-3 text-muted"><i class="fas fa-info-circle me-1"></i>Aucun risque disponible</div>
+      {% endif %}
+    </div>
+    <small class="text-secondary d-block mt-2"><i class="fas fa-info-circle me-1"></i>Le niveau affiché est le niveau <strong>NET</strong> (après maîtrise) de la campagne active</small>
+  </div>
+  <div class="col-12" id="risquesSelectionnesContainer">
+    <div class="card border-primary">
+      <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-shield-alt me-2"></i>Risques sélectionnés (<span id="nbRisquesSelectionnes">0</span>)</span>
+        <button class="btn btn-sm btn-light" onclick="viderRisquesSelectionnes()"><i class="fas fa-times me-1"></i>Tout retirer</button>
+      </div>
+      <div class="card-body" id="risquesSelectionnesList">
+        <div class="text-muted text-center py-3"><i class="fas fa-info-circle me-2"></i>Aucun risque sélectionné</div>
+      </div>
+    </div>
+  </div>
+  <hr>
+  <div class="col-md-4"><label class="form-label fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>Niveau de criticité</label><div class="p-2 bg-light rounded" id="criticiteAffichee"><span class="badge bg-secondary" id="criticiteBadge">Non défini</span><small class="text-secondary ms-2">(calculé automatiquement)</small></div></div>
+  <div class="col-md-4"><label class="form-label fw-bold"><i class="fas fa-chart-line me-1"></i>Probabilité</label><div class="p-2 bg-light rounded" id="probabiliteAffichee"><span class="badge bg-secondary">-</span></div></div>
+  <div class="col-md-4"><label class="form-label fw-bold"><i class="fas fa-weight-hanging me-1"></i>Gravité</label><div class="p-2 bg-light rounded" id="graviteAffichee"><span class="badge bg-secondary">-</span></div></div>
+  <div class="col-12 mt-3">
+    <div class="alert alert-info">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><i class="fas fa-calculator me-2"></i><strong>Niveau de risque global :</strong> <span id="niveauRisqueGlobal" class="badge bg-secondary ms-2">En attente</span></div>
+        <div><span id="scoreRisqueGlobal" class="badge bg-light text-dark">Score: -</span></div>
+      </div>
+      <div id="recommandationRisqueGlobal" class="mt-2 small" style="display:none;"><i class="fas fa-lightbulb me-1"></i><span id="recommandationTexteGlobal"></span></div>
+    </div>
+  </div>
+  <div class="col-12 mt-2" id="analyseRisquesDetail" style="display:none;">
+    <h6 class="fw-bold"><i class="fas fa-list me-1"></i>Détail par risque</h6>
+    <div id="risquesDetailList" class="row g-2"></div>
+  </div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="tab-correction">
+<div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="testCorrectionEffectuee" onchange="toggleCorrectionFields()"><label class="form-check-label fw-bold" for="testCorrectionEffectuee">Une correction a été mise en place</label></div>
+<div id="correctionFields" style="display:none">
+<div class="row g-3">
+<div class="col-md-6"><label class="form-label fw-bold" for="testDateCorrection">Date de correction</label><input type="date" class="form-control" id="testDateCorrection"></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="testResponsableCorrection">Responsable correction</label><select class="form-select" id="testResponsableCorrection"><option value="">-- Sélectionner --</option>{% for user in users %}<option value="{{ user.id }}">{{ user.username }}</option>{% endfor %}</select></div>
+<div class="col-12"><label class="form-label fw-bold" for="testActionCurative">Action curative</label><textarea class="form-control" id="testActionCurative" rows="2"></textarea></div>
+<div class="col-12"><label class="form-label fw-bold" for="testActionPreventive">Action préventive</label><textarea class="form-control" id="testActionPreventive" rows="2"></textarea></div>
+<div class="col-12"><label class="form-label fw-bold" for="testCommentaireCorrection">Commentaire correction</label><textarea class="form-control" id="testCommentaireCorrection" rows="2"></textarea></div>
+</div>
+</div>
+</div>
+
+</div>
+</form>
+</div>
+<div class="modal-footer">
+<button class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+<button class="btn btn-primary" id="btnSauvegarderTest" onclick="sauvegarderTestComplet()"><i class="fas fa-save me-2"></i>Sauvegarder</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- MODAL DÉTAIL TEST -->
+<div class="modal fade modal-lg" id="modalDetailTest" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-eye me-2"></i>Détails complets du test</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body" id="detailTestContent"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Chargement...</p></div></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button><button class="btn btn-primary" id="editFromDetailBtn" style="display:none">Modifier le test</button></div></div></div></div>
+
+<!-- MODAL HISTORIQUE RISQUES -->
+<div class="modal fade" id="modalHistoriqueRisques" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-history me-2"></i>Historique des risques</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body" id="historiqueRisquesContent"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Chargement...</p></div></div></div></div></div>
+
+<!-- MODAL HISTORIQUE VERSIONS -->
+<div class="modal fade" id="modalVersions" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-history me-2"></i>Historique des versions</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="timeline" id="versionsTimeline"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Chargement...</p></div></div></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button><button class="btn btn-primary" onclick="saveVersion()"><i class="fas fa-save me-1"></i>Nouvelle version</button></div></div></div></div>
+
+<!-- MODAL APERÇU LETTRE -->
+
+<div class="modal fade" id="modalEnvoiLettre" tabindex="-1" aria-labelledby="modalEnvoiLettreTitre" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+<div class="modal-header"><h5 class="modal-title" id="modalEnvoiLettreTitre"><i class="fas fa-paper-plane me-2"></i>Envoyer la lettre de mission</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
+<div class="modal-body">
+  <p class="small text-secondary mb-2">Personnes de cet audit : les audités en destinataires, le chef de mission et l'équipe en copie. Les réponses iront au chef de mission. La lettre est mise en page dans le message et jointe en PDF.</p>
+  <div id="lmListe" class="mb-3"></div>
+  <div class="row g-2 mb-3"><div class="col-md-6"><label class="form-label small fw-semibold" for="lmAutresA">Autres destinataires (À)</label><input class="form-control form-control-sm" id="lmAutresA" placeholder="dg@exemple.ci, …"></div>
+    <div class="col-md-6"><label class="form-label small fw-semibold" for="lmAutresCc">Autres personnes en copie</label><input class="form-control form-control-sm" id="lmAutresCc" placeholder="adresse@exemple.ci"></div></div>
+  <label class="form-label small fw-semibold" for="lmObjet">Objet</label><input class="form-control form-control-sm mb-2" id="lmObjet" placeholder="Laissé vide : objet du modèle d'en-tête">
+  <label class="form-label small fw-semibold" for="lmMessage">Message</label><textarea class="form-control form-control-sm" id="lmMessage" rows="5" placeholder="Laissé vide : message du modèle d'en-tête (personnalisé avec l'objet, les dates et votre nom)"></textarea>
+</div>
+<div class="modal-footer"><button type="button" class="btn btn-outline-secondary" onclick="apercuLettreMission()"><i class="fas fa-eye me-1"></i>Aperçu</button><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button type="button" class="btn btn-primary" onclick="confirmerEnvoiLettre(this)"><i class="fas fa-paper-plane me-1"></i>Envoyer</button></div>
+</div></div></div>
+<div class="modal fade" id="modalApercuLettre" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-eye me-2"></i>Aperçu - Lettre de mission</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body lettre-mission-preview" id="apercuLettreContent"><div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Génération de l'aperçu...</p></div></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button><button class="btn btn-success" onclick="exporterLettreMission()"><i class="fas fa-file-pdf me-1"></i> Exporter PDF</button><button class="btn btn-primary" onclick="imprimerApercuLettre()"><i class="fas fa-print me-1"></i> Imprimer</button></div></div></div></div>
+
+<!-- MODAL AJOUTER/MODIFIER ÉCART -->
+<div class="modal fade modal-lg" id="modalErreur" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-lg">
+<div class="modal-content">
+<div class="modal-header bg-danger text-white">
+<h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i><span id="modalErreurTitle">Ajouter un écart</span></h5>
+<button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+</div>
+<div class="modal-body">
+<form id="erreurForm">
+<input type="hidden" id="erreurTestId">
+<input type="hidden" id="erreurId">
+<div class="row g-3">
+<div class="col-12"><label class="form-label fw-bold" for="erreurDescription">Description <span class="text-danger">*</span></label><textarea class="form-control" id="erreurDescription" rows="3" required placeholder="Décrivez précisément l'écart constaté"></textarea></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurCategorie">Catégorie</label><select class="form-select" id="erreurCategorie"><option value="documentaire">📄 Documentaire</option><option value="calcul">🧮 Calcul</option><option value="procedure">📋 Procédure</option><option value="conformite">⚖️ Conformité</option><option value="systeme">💻 Système</option><option value="autre" selected>📌 Autre</option></select></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurGravite">Gravité</label><select class="form-select" id="erreurGravite" onchange="mettreAJourAlerteGravite()"><option value="mineure">🟢 Mineure</option><option value="moyenne" selected>🟡 Moyenne</option><option value="majeure">🟠 Majeure</option><option value="critique">🔴 Critique</option></select><div id="graviteAlerte" class="mt-1"></div></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurImpactFinancier">Impact financier ({{ devise() }})</label><input type="number" class="form-control" id="erreurImpactFinancier" step="0.01" min="0" placeholder="0.00"></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurImpactQualitatif">Impact qualitatif</label><input type="text" class="form-control" id="erreurImpactQualitatif" placeholder="Ex: Délai, qualité, réputation..."></div>
+<div class="col-12"><label class="form-label fw-bold" for="erreurCauseRacine">Cause racine</label><input type="text" class="form-control" id="erreurCauseRacine" placeholder="Pourquoi cet écart s'est-il produit ?"></div>
+<div class="col-12"><label class="form-label fw-bold" for="erreurAnalyse">Analyse détaillée</label><textarea class="form-control" id="erreurAnalyse" rows="2" placeholder="Analyse approfondie de l'écart"></textarea></div>
+<hr class="my-3"><h6 class="fw-bold text-primary"><i class="fas fa-wrench me-2"></i>Action corrective</h6>
+<div class="col-md-4"><label class="form-label fw-bold" for="erreurEtat">État</label><select class="form-select" id="erreurEtat" onchange="toggleChampsCorrection()"><option value="ouverte">📌 Ouverte</option><option value="en_cours">🔄 En cours</option><option value="corrigee">✅ Corrigée</option><option value="verifiee">🔍 Vérifiée</option><option value="fermee">🔒 Fermée</option></select></div>
+<div class="col-12"><label class="form-label fw-bold" for="erreurCorrection">Correction proposée</label><textarea class="form-control" id="erreurCorrection" rows="2" placeholder="Action corrective proposée"></textarea></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurResponsable">Responsable correction</label><select class="form-select" id="erreurResponsable"><option value="">-- Sélectionner --</option>{% for user in users %}<option value="{{ user.id }}">{{ user.username }}</option>{% endfor %}</select></div>
+<div class="col-md-6"><label class="form-label fw-bold" for="erreurDateCorrection">Date de correction</label><input type="date" class="form-control" id="erreurDateCorrection"></div>
+<div class="col-12"><label class="form-label fw-bold" for="erreurCommentaire">Commentaire correction</label><textarea class="form-control" id="erreurCommentaire" rows="2" placeholder="Commentaires supplémentaires sur la correction"></textarea></div>
+</div>
+</form>
+</div>
+<div class="modal-footer">
+<button class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+<button class="btn btn-danger" id="btnSauvegarderErreur" onclick="sauvegarderErreur()"><i class="fas fa-save me-2"></i>Sauvegarder</button>
+</div>
+</div>
+</div>
+</div>
+
+<!-- MODAL AJOUTER RÉFÉRENCE -->
+<div class="modal fade" id="modalAjouterReference" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-link me-2"></i>Ajouter une référence</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="mb-3"><label class="form-label fw-bold" for="refType">Type</label><select class="form-select" id="refType"><option value="constatation">📋 Constatation</option><option value="recommandation">💡 Recommandation</option><option value="plan_action">📌 Plan d'action</option><option value="risque">⚠️ Risque</option><option value="procedure">📋 Procédure</option></select></div><div class="mb-3"><label class="form-label fw-bold" for="refEntite">Élément</label><select class="form-select" id="refEntite"><option value="">Chargement...</option></select></div><div class="mb-3"><label class="form-label fw-bold" for="refContexte">Contexte</label><textarea class="form-control" id="refContexte" rows="2"></textarea></div></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button class="btn btn-primary" onclick="ajouterReference()">Ajouter</button></div></div></div></div>
+
+<!-- MODAL AJOUTER COMMENTAIRE -->
+<div class="modal fade modal-lg" id="modalAjouterCommentaire" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title"><i class="fas fa-comment me-2"></i>Ajouter un commentaire</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="mb-3"><label class="form-label fw-bold" for="commentaireContenu">Commentaire</label><textarea class="form-control" id="commentaireContenu" rows="4" required></textarea></div><div class="mb-3"><label class="form-label fw-bold" for="commentaireType">Type</label><select class="form-select" id="commentaireType"><option value="commentaire">💬 Commentaire</option><option value="question">❓ Question</option><option value="revision">🔍 Demande révision</option><option value="approbation">✅ Approbation</option><option value="rejet">❌ Rejet</option></select></div><div class="mb-3"><label class="form-label fw-bold" for="mentionsSelect">Mentionner</label><select class="form-select" id="mentionsSelect" multiple size="4">{% for user in users %}<option value="{{ user.id }}">{{ user.username }}</option>{% endfor %}</select><small class="text-secondary">Ctrl+clic pour sélectionner plusieurs</small></div></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button><button class="btn btn-primary" onclick="ajouterCommentaire()">Publier</button></div></div></div></div>
+
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+// ============================================
+// VARIABLES GLOBALES
+// ============================================
+const currentUserUsername = '{{ current_user.username|default("Auditeur")|replace("'", "\\'") }}';
+const auditDateDebut = '{{ audit.date_debut_prevue.strftime("%Y-%m-%d") if audit.date_debut_prevue else "" }}';
+const auditDateFin = '{{ audit.date_fin_prevue.strftime("%Y-%m-%d") if audit.date_fin_prevue else "" }}';
+const feuilleId = {{ feuille.id }};
+const DEVISE_ORG = {{ devise()|tojson }};
+const montantOrg = v => (parseFloat(v)||0).toLocaleString('fr-FR', {maximumFractionDigits: 2}) + '\u00a0' + DEVISE_ORG;
+const auditId = {{ feuille.audit_id }};
+
+let evolutionChart, resultatsChart, criticiteChart, graviteChart, categorieChart, couvertureRisquesChart;
+let progressionTimeout = null;
+let currentEditTestId = null;
+let currentErreurId = null;
+let currentTestIdErreur = null;
+let risquesSelectionnes = [];
+let risksTimeouts = {};
+
+let modalAjoutTestInstance = null;
+let modalErreurInstance = null;
+let modalDetailTestInstance = null;
+
+// ============================================
+// UTILITAIRES
+// ============================================
+function getCsrfToken(){return document.querySelector('input[name="csrf_token"]')?.value||''}
+function escapeHtml(t){if(t===undefined||t===null)return'';const e=document.createElement('div');e.textContent=String(t);return e.innerHTML}
+
+function showToast(type,msg){
+  let container=document.getElementById('toastContainer');
+  if(!container){container=document.createElement('div');container.id='toastContainer';container.className='toast-container';document.body.appendChild(container)}
+  const el=document.createElement('div');
+  el.className=`toast align-items-center text-bg-${type==='success'?'success':'danger'} border-0`;
+  el.setAttribute('role','alert');
+  el.innerHTML=`<div class="d-flex"><div class="toast-body"><i class="fas fa-${type==='success'?'check-circle':'exclamation-triangle'} me-2"></i>${escapeHtml(msg)}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+  container.appendChild(el);
+  const t=new bootstrap.Toast(el,{delay:3000});t.show();
+  el.addEventListener('hidden.bs.toast',()=>el.remove());
+}
+
+function getOrCreateModal(id){
+  const el=document.getElementById(id);
+  if(!el)return null;
+  return bootstrap.Modal.getInstance(el)||new bootstrap.Modal(el);
+}
+
+function normaliserNiveau(niveau){
+  if(!niveau) return 'moyen';
+  const n = String(niveau).toLowerCase().trim()
+    .replace(/é/g,'e').replace(/è/g,'e').replace(/ê/g,'e')
+    .replace(/à/g,'a').replace(/â/g,'a');
+  if(n.includes('critique')) return 'critique';
+  if(n.includes('eleve') || n.includes('haut')) return 'eleve';
+  if(n.includes('moyen') || n.includes('modere')) return 'moyen';
+  if(n.includes('faible') || n.includes('bas')) return 'faible';
+  return 'moyen';
+}
+
+// ============================================
+// RACCOURCIS CLAVIER
+// ============================================
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveInfo();showToast('success','Sauvegardé !')}
+  if((e.ctrlKey||e.metaKey)&&e.key==='n'){e.preventDefault();ouvrirModalAjoutTest()}
+  if((e.ctrlKey||e.metaKey)&&e.key==='e'){e.preventDefault();exportFeuille('pdf')}
+  if(e.key==='Escape'){const t=document.querySelector('.modal.show');if(t){bootstrap.Modal.getInstance(t)?.hide()}}
+});
+
+function toggleFullScreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+
+// ============================================
+// PROGRESSION / INFOS
+// ============================================
+function updateProgression(value){
+  const t=parseInt(value);
+  document.getElementById('progressionSlider').value=t;
+  document.getElementById('progressionValue').textContent=t;
+  document.getElementById('progressFillPreview').style.width=t+'%';
+  document.getElementById('globalProgress').style.width=t+'%';
+  document.getElementById('progressText').textContent=t+'%';
+  if(progressionTimeout)clearTimeout(progressionTimeout);
+  progressionTimeout=setTimeout(()=>{
+    fetch(`/api/feuille-travail/${feuilleId}/progression`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({progression:t})})
+      .then(r=>r.json()).then(d=>{if(d.success)showToast('success',`Progression mise à jour : ${t}%`)})
+      .catch(()=>showToast('error','Erreur'));
+  },500);
+}
+
+function saveInfo(){
+  fetch(`/api/feuille-travail/${feuilleId}/info`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({
+    titre:document.getElementById('titre').value,
+    description:document.getElementById('description').value,
+    type_feuille:document.getElementById('type_feuille').value,
+    statut:document.getElementById('statut').value,
+    priorite:document.getElementById('priorite').value,
+    responsable_id:parseInt(document.getElementById('responsable_id').value)||null,
+    tags:document.getElementById('tags').value
+  })}).then(r=>r.json()).then(d=>{if(d.success)showToast('success','Sauvegardé')});
+}
+function calculerProgressionReelle(){
+  fetch(`/api/feuille-travail/${feuilleId}/progression-reelle`,{method:'POST',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){updateProgression(d.progression);showToast('success',`Progression réelle : ${d.progression}%`)}});
+}
+function exportFeuille(type){
+  if(type==='pdf-complet')window.open(`/api/feuille-travail/exporter/${feuilleId}/pdf-complet`,'_blank');
+  else window.open(`/api/feuille-travail/exporter/${feuilleId}/${type}`,'_blank');
+}
+
+// ============================================
+// FILTRES
+// ============================================
+function filtrerTests(){
+  const crit=document.getElementById('filtreCriticite').value;
+  const res=document.getElementById('filtreResultat').value;
+  const cards=document.querySelectorAll('.test-card');
+  let n=0;
+  cards.forEach(c=>{
+    let ok=true;
+    if(crit!=='tous'){
+      const r=c.dataset.criticite||'moyen';
+      if(crit==='sans'){
+        const nb=c.querySelector('.risque-badge')?c.querySelectorAll('.risque-badge').length:0;
+        if(nb>0)ok=false;
+      }else if(r!==crit)ok=false;
+    }
+    if(ok&&res!=='tous'){
+      const r=c.dataset.resultat||'non_testé';
+      if(r!==res)ok=false;
+    }
+    c.style.display=ok?'block':'none';
+    if(ok)n++;
+  });
+  const counter=document.getElementById('testsCount');
+  if(counter)counter.textContent=n;
+}
+function reinitialiserFiltres(){
+  document.getElementById('filtreCriticite').value='tous';
+  document.getElementById('filtreResultat').value='tous';
+  filtrerTests();
+}
+
+// ============================================
+// TESTS - AJOUT
+// ============================================
+function ouvrirModalAjoutTest(){
+  const form=document.getElementById('testCompletForm');
+  if(!form){showToast('error','Erreur technique');return}
+  form.reset();
+  document.getElementById('editTestId').value='';
+  document.getElementById('modalTestTitle').textContent='📝 Nouveau test de contrôle';
+  const btn=document.getElementById('btnSauvegarderTest');
+  if(btn){btn.innerHTML='<i class="fas fa-save me-2"></i>Créer le test';btn.setAttribute('onclick','sauvegarderTestComplet()')}
+  const fields=['testObjet','testObjectif','testReferenceNorme','testProcedure','testCriteresAcceptation','testEtapesCles','testEchantillon','testTailleEchantillon','testPopulationTotale','testPeriode','testResultat','testObservations','testEcartConstate','testClassificationAnomalie','testImpactFinancier','testDifficulte','testDateCorrection','testActionCurative','testActionPreventive','testCommentaireCorrection','testNbElements','testNbErreurs'];
+  fields.forEach(id=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox'||el.type==='radio')el.checked=false;else el.value=''}});
+  const cb=document.getElementById('testCorrectionEffectuee');
+  if(cb){cb.checked=false;toggleCorrectionFields()}
+  risquesSelectionnes=[];
+  document.querySelectorAll('.risque-checkbox').forEach(c=>c.checked=false);
+  mettreAJourInterface();
+  currentEditTestId=null;
+  modalAjoutTestInstance=getOrCreateModal('modalAjouterTest');
+  modalAjoutTestInstance?.show();
+}
+
+function calculerTauxReussiteAuto(){
+  const total=parseInt(document.getElementById('testNbElements').value)||0;
+  const err=parseInt(document.getElementById('testNbErreurs').value)||0;
+  const alertDiv=document.getElementById('tauxReussiteAlerte');
+  if(total>0){
+    const taux=Math.round(((total-err)/total)*100);
+    let html='';
+    if(taux<80)html=`<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i><strong>Taux de réussite : ${taux}%</strong> - Seuil d'alerte (<80%) !</div>`;
+    else if(taux>=95)html=`<div class="alert alert-success"><i class="fas fa-check-circle me-2"></i><strong>Taux de réussite : ${taux}%</strong> - Excellent !</div>`;
+    else html=`<div class="alert alert-info"><i class="fas fa-chart-line me-2"></i><strong>Taux de réussite : ${taux}%</strong></div>`;
+    alertDiv.innerHTML=html+`<div class="progress mt-2" style="height:8px;"><div class="progress-bar ${taux>=80?'bg-success':taux>=50?'bg-warning':'bg-danger'}" style="width:${taux}%"></div></div>`;
+    return taux;
+  }
+  alertDiv.innerHTML='<div class="alert alert-info">Entrez le nombre d\'éléments testés.</div>';
+  return null;
+}
+function calculerEchantillonAuto(){
+  const pop=parseInt(document.getElementById('testPopulationTotale').value)||0;
+  if(pop>0){
+    const t=Math.ceil(pop/(1+(pop-1)*Math.pow(.05/1.96,2)));
+    document.getElementById('testTailleEchantillon').value=Math.min(t,pop);
+    showToast('success',`Échantillon recommandé : ${Math.min(t,pop)} éléments`);
+  }else showToast('warning','Renseignez d\'abord la population totale');
+}
+function toggleCorrectionFields(){
+  const checked=document.getElementById('testCorrectionEffectuee').checked;
+  document.getElementById('correctionFields').style.display=checked?'block':'none';
+  if(checked&&!document.getElementById('testDateCorrection').value)
+    document.getElementById('testDateCorrection').value=new Date().toISOString().split('T')[0];
+}
+
+// ============================================
+// SAUVEGARDE DU TEST COMPLET
+// ============================================
+function sauvegarderTestComplet(){
+  const objet=document.getElementById('testObjet').value.trim();
+  if(!objet){showToast('warning','L\'objet du test est requis');return}
+  const taux=calculerTauxReussiteAuto();
+  const risqueIds=risquesSelectionnes.map(r=>r.id);
+  const editId=document.getElementById('editTestId').value;
+  const data={
+    objet_test:objet,
+    objectif_controle:document.getElementById('testObjectif').value,
+    reference_norme:document.getElementById('testReferenceNorme').value,
+    difficulte:document.getElementById('testDifficulte').value,
+    procedure:document.getElementById('testProcedure').value,
+    criteres_acceptation:document.getElementById('testCriteresAcceptation').value,
+    etapes_cles:document.getElementById('testEtapesCles').value,
+    echantillon:document.getElementById('testEchantillon').value,
+    methode_echantillonnage:document.getElementById('testMethodeEchantillon').value,
+    taille_echantillon:parseInt(document.getElementById('testTailleEchantillon').value)||null,
+    population_totale:parseInt(document.getElementById('testPopulationTotale').value)||null,
+    periode_couverte:document.getElementById('testPeriode').value,
+    resultat:document.getElementById('testResultat').value,
+    observations:document.getElementById('testObservations').value,
+    ecart_constate:document.getElementById('testEcartConstate').value,
+    classification_anomalie:document.getElementById('testClassificationAnomalie').value,
+    impact_financier:parseFloat(document.getElementById('testImpactFinancier').value)||null,
+    nb_elements_testes:parseInt(document.getElementById('testNbElements').value)||null,
+    nb_erreurs_trouvees:parseInt(document.getElementById('testNbErreurs').value)||null,
+    taux_reussite:taux,
+    risque_ids:risqueIds,
+    correction_effectuee:document.getElementById('testCorrectionEffectuee').checked,
+    date_correction:document.getElementById('testDateCorrection').value,
+    responsable_correction_id:parseInt(document.getElementById('testResponsableCorrection').value)||null,
+    action_curative:document.getElementById('testActionCurative').value,
+    action_preventive:document.getElementById('testActionPreventive').value,
+    correction_commentaire:document.getElementById('testCommentaireCorrection').value
+  };
+  const url=editId?`/api/feuille-travail/test/${editId}`:`/api/feuille-travail/${feuilleId}/test`;
+  const method=editId?'PUT':'POST';
+  fetch(url,{method:method,headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){
+        showToast('success',editId?'Test mis à jour':'Test créé');
+        getOrCreateModal('modalAjouterTest')?.hide();
+        setTimeout(()=>location.reload(),500);
+      }else showToast('error',d.error||'Erreur');
+    }).catch(()=>showToast('error','Erreur réseau'));
+}
+
+// ============================================
+// ÉDITION D'UN TEST
+// ============================================
+function editTest(testId){
+  const modalEl=document.getElementById('modalAjouterTest');
+  if(!modalEl){showToast('error','Erreur technique');return}
+  const modalBody=modalEl.querySelector('.modal-body');
+  if(!modalBody){showToast('error','Erreur technique');return}
+
+  document.getElementById('modalTestTitle').textContent='✏️ Modifier le test';
+  const saveBtn=document.getElementById('btnSauvegarderTest');
+  if(saveBtn){saveBtn.innerHTML='<i class="fas fa-save me-2"></i>Mettre à jour';saveBtn.setAttribute('onclick','sauvegarderTestComplet()')}
+  document.getElementById('editTestId').value=testId;
+  currentEditTestId=testId;
+
+  const originalContent=modalBody.innerHTML;
+  modalBody.innerHTML='<div class="text-center py-5"><div class="spinner-border text-primary"></div><p class="mt-3 text-secondary">Chargement du test...</p></div>';
+  modalAjoutTestInstance=getOrCreateModal('modalAjouterTest');
+  modalAjoutTestInstance?.show();
+
+  fetch(`/api/feuille-travail/test/${testId}/detail`)
+    .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(data=>{
+      if(!data.success)throw new Error(data.error||'Erreur de chargement');
+      const t=data.test;
+      modalBody.innerHTML=originalContent;
+
+      const setVal=(id,val)=>{const el=document.getElementById(id);if(el)el.value=val||''};
+      setVal('testObjet',t.objet_test);
+      setVal('testObjectif',t.objectif_controle);
+      setVal('testReferenceNorme',t.reference_norme);
+      setVal('testProcedure',t.procedure);
+      setVal('testCriteresAcceptation',t.criteres_acceptation);
+      setVal('testEtapesCles',t.etapes_cles);
+      setVal('testEchantillon',t.echantillon);
+      setVal('testMethodeEchantillon',t.methode_echantillonnage||'aleatoire');
+      setVal('testTailleEchantillon',t.taille_echantillon);
+      setVal('testPopulationTotale',t.population_totale);
+      setVal('testPeriode',t.periode_couverte);
+      setVal('testResultat',t.resultat||'non_testé');
+      setVal('testObservations',t.observations);
+      setVal('testEcartConstate',t.ecart_constate);
+      setVal('testClassificationAnomalie',t.classification_anomalie);
+      setVal('testImpactFinancier',t.impact_financier);
+      setVal('testDifficulte',t.difficulte||'moyen');
+      setVal('testDateCorrection',t.date_correction||'');
+      setVal('testActionCurative',t.action_curative);
+      setVal('testActionPreventive',t.action_preventive);
+      setVal('testCommentaireCorrection',t.correction_commentaire);
+      setVal('testNbElements',t.nb_elements_testes);
+      setVal('testNbErreurs',t.nb_erreurs_trouvees);
+
+      const cb=document.getElementById('testCorrectionEffectuee');
+      if(cb){cb.checked=!!t.correction_effectuee;toggleCorrectionFields()}
+
+      if(t.nb_elements_testes>0)calculerTauxReussiteAuto();
+
+      // Reprise des risques associés avec les données NET du DOM
+      risquesSelectionnes = (t.risques_associes || []).map(r => {
+        const domItem = document.querySelector(`.risque-checkbox-item[data-risque-id="${r.id}"]`);
+        if (domItem) {
+          return {
+            id: r.id,
+            reference: domItem.dataset.reference,
+            intitule: domItem.dataset.intitule,
+            niveau_criticite: domItem.dataset.niveau || 'moyen',
+            score_risque: parseFloat(domItem.dataset.scoreNet) || 0,
+            niveau_brut: domItem.dataset.niveauBrut || '',
+            score_brut: parseFloat(domItem.dataset.scoreBrut) || 0,
+            impact: domItem.dataset.impact || 'modere',
+            probabilite: domItem.dataset.probabilite || 'possible',
+            couleur: domItem.dataset.couleur || '#6b7280',
+            campagne: domItem.dataset.campagne || '',
+            est_revaluation: domItem.dataset.estRevaluation === 'true'
+          };
+        }
+        // Fallback : priorité au NET si présent dans la réponse API
+        return {
+          id: r.id,
+          reference: r.reference,
+          intitule: r.intitule,
+          niveau_criticite: r.niveau_net || r.niveau_criticite || 'moyen',
+          score_risque: parseFloat(r.score_net || r.score_risque) || 0,
+          niveau_brut: r.niveau_criticite || '',
+          score_brut: parseFloat(r.score_risque_brut || r.score_brut) || 0,
+          impact: r.impact || 'modere',
+          probabilite: r.probabilite || 'possible',
+          couleur: r.couleur || '#6b7280',
+          campagne: r.campagne_nom || '',
+          est_revaluation: r.est_revaluation === true
+        };
+      });
+      preselectRisques();
+    })
+    .catch(err=>{
+      console.error(err);
+      modalBody.innerHTML=`<div class="alert alert-danger m-3"><i class="fas fa-exclamation-triangle me-2"></i>Erreur de chargement<br><button class="btn btn-secondary btn-sm mt-2" onclick="editTest(${testId})"><i class="fas fa-redo me-1"></i> Réessayer</button></div>`;
+      showToast('error','Erreur lors du chargement du test');
+    });
+}
+
+function deleteTest(testId){
+  if(!confirm('Supprimer ce test ?'))return;
+  fetch(`/api/feuille-travail/test/${testId}`,{method:'DELETE',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Test supprimé');location.reload()}});
+}
+function exporterTests(){window.open(`/api/feuille-travail/${feuilleId}/tests/export`,'_blank')}
+
+// ============================================
+// DÉTAIL TEST
+// ============================================
+function voirDetailTest(testId){
+  const contentDiv=document.getElementById('detailTestContent');
+  const editBtn=document.getElementById('editFromDetailBtn');
+  contentDiv.innerHTML='<div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Chargement...</p></div>';
+  editBtn.style.display='none';
+  modalDetailTestInstance=getOrCreateModal('modalDetailTest');
+  modalDetailTestInstance?.show();
+
+  fetch(`/api/feuille-travail/test/${testId}/detail`).then(r=>r.json()).then(data=>{
+    if(!data.success){contentDiv.innerHTML=`<div class="alert alert-danger">Erreur: ${escapeHtml(data.error||'')}</div>`;return}
+    const t=data.test;
+    const taux=t.taux_reussite||(t.nb_elements_testes>0?Math.round(((t.nb_elements_testes-(t.nb_erreurs_trouvees||0))/t.nb_elements_testes)*100):'-');
+
+    let risquesHtml='';
+    if(t.risques_associes&&t.risques_associes.length>0){
+      risquesHtml='<div class="mt-2 d-flex flex-wrap gap-1">';
+      t.risques_associes.forEach(r=>{
+        const niveauLibelle = r.niveau_net || r.niveau_criticite || '';
+        const n=normaliserNiveau(niveauLibelle);
+        const couleur={faible:EgalyxCotation.couleur('Faible'),moyen:EgalyxCotation.couleur('Moyen'),eleve:EgalyxCotation.couleur('Élevé'),critique:EgalyxCotation.couleur('Critique')}[n] || EgalyxCotation.couleur('Non évalué');
+        risquesHtml+=`<span class="risque-badge ${n}" style="background:${couleur};">
+          ${escapeHtml(r.reference)}
+          <span class="badge bg-white text-dark ms-1">${escapeHtml(niveauLibelle).toUpperCase()}</span>
+          ${r.est_revaluation?'<span class="badge bg-warning text-dark ms-1">N-1</span>':''}
+        </span>`;
+      });
+      risquesHtml+='</div>';
+    }else risquesHtml='<span class="text-muted">Aucun risque associé</span>';
+
+    let ecartsHtml='';
+    if(t.erreurs&&t.erreurs.length>0){
+      ecartsHtml='<div class="mt-2">';
+      t.erreurs.forEach(e=>{
+        const grav=e.gravite==='mineure'?'info':e.gravite==='moyenne'?'warning':e.gravite==='majeure'?'danger':'dark';
+        const etat=e.etat==='ouverte'?'secondary':e.etat==='en_cours'?'primary':e.etat==='corrigee'?'success':e.etat==='verifiee'?'info':'dark';
+        ecartsHtml+=`<div class="erreur-item gravite-${e.gravite} etat-${e.etat}" style="margin-bottom:4px;"><div class="d-flex flex-wrap align-items-center gap-1"><span class="badge bg-${grav}">${e.gravite.toUpperCase()}</span><span class="badge bg-${etat}">${e.etat.toUpperCase()}</span><span class="badge bg-light text-dark">${getCategorieLabel(e.categorie)}</span><span class="text-dark">${escapeHtml(e.description)}</span></div>${e.impact_financier?`<div class="text-muted small">💰 Impact: ${montantOrg(e.impact_financier)}</div>`:''}${e.correction_proposee?`<div class="text-success small">🔧 Correction: ${escapeHtml(e.correction_proposee)}</div>`:''}${e.cause_racine?`<div class="text-muted small">🔍 Cause: ${escapeHtml(e.cause_racine)}</div>`:''}</div>`;
+      });
+      ecartsHtml+='</div>';
+    }else ecartsHtml='<span class="text-muted">Aucun écart constaté</span>';
+
+    const niveauTestNorm = normaliserNiveau(t.niveau_criticite);
+
+    contentDiv.innerHTML=`
+      <div class="alert alert-primary"><strong><i class="fas fa-clipboard-list me-2"></i>${escapeHtml(t.objet_test)}</strong></div>
+      <div class="detail-section"><div class="detail-section-header"><i class="fas fa-info-circle"></i> Informations générales</div><div class="detail-section-body">
+        <div class="detail-row"><div class="detail-label">Objectif :</div><div class="detail-value">${escapeHtml(t.objectif_controle)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Réf. norme :</div><div class="detail-value">${escapeHtml(t.reference_norme)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Difficulté :</div><div class="detail-value">${escapeHtml(t.difficulte)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Risques associés :</div><div class="detail-value">${risquesHtml}</div></div>
+        <div class="detail-row"><div class="detail-label">Niveau de criticité :</div><div class="detail-value"><span class="criticite-badge ${niveauTestNorm}">${escapeHtml(t.niveau_criticite)||'Non défini'}</span></div></div>
+      </div></div>
+      <div class="detail-section"><div class="detail-section-header"><i class="fas fa-tasks"></i> Procédure</div><div class="detail-section-body">
+        <div class="detail-row"><div class="detail-label">Procédure :</div><div class="detail-value"><div class="test-procedure-box">${escapeHtml(t.procedure)||'-'}</div></div></div>
+        <div class="detail-row"><div class="detail-label">Critères :</div><div class="detail-value"><div class="test-procedure-box">${escapeHtml(t.criteres_acceptation)||'-'}</div></div></div>
+      </div></div>
+      <div class="detail-section"><div class="detail-section-header"><i class="fas fa-chart-pie"></i> Échantillonnage</div><div class="detail-section-body">
+        <div class="detail-row"><div class="detail-label">Méthode :</div><div class="detail-value">${escapeHtml(t.methode_echantillonnage)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Taille éch :</div><div class="detail-value">${t.taille_echantillon||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Population :</div><div class="detail-value">${t.population_totale||'-'}</div></div>
+      </div></div>
+      <div class="detail-section"><div class="detail-section-header"><i class="fas fa-chart-line"></i> Résultats</div><div class="detail-section-body">
+        <div class="detail-row"><div class="detail-label">Résultat :</div><div class="detail-value"><span class="badge ${t.resultat==='conforme'?'bg-success':t.resultat==='non_conforme'?'bg-danger':'bg-warning'}">${escapeHtml(t.resultat)||'Non testé'}</span></div></div>
+        <div class="detail-row"><div class="detail-label">Taux réussite :</div><div class="detail-value"><div class="progress" style="height:20px;width:200px;"><div class="progress-bar ${taux>=80?'bg-success':taux>=50?'bg-warning':'bg-danger'}" style="width:${taux}%">${taux}%</div></div></div></div>
+        <div class="detail-row"><div class="detail-label">Observations :</div><div class="detail-value"><div class="test-procedure-box">${escapeHtml(t.observations)||'-'}</div></div></div>
+        <div class="detail-row"><div class="detail-label">Écart constaté :</div><div class="detail-value"><div class="test-procedure-box">${escapeHtml(t.ecart_constate)||'-'}</div></div></div>
+        <div class="detail-row"><div class="detail-label">Écarts (${t.erreurs?.length||0}) :</div><div class="detail-value">${ecartsHtml}</div></div>
+      </div></div>
+      <div class="detail-section"><div class="detail-section-header"><i class="fas fa-wrench"></i> Actions correctives</div><div class="detail-section-body">${t.correction_effectuee?`
+        <div class="detail-row"><div class="detail-label">Date :</div><div class="detail-value">${escapeHtml(t.date_correction)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Action curative :</div><div class="detail-value">${escapeHtml(t.action_curative)||'-'}</div></div>
+        <div class="detail-row"><div class="detail-label">Action préventive :</div><div class="detail-value">${escapeHtml(t.action_preventive)||'-'}</div></div>
+      `:'<div class="alert alert-info mb-0">Aucune correction mise en place.</div>'}</div></div>
+    `;
+    editBtn.style.display='block';
+    editBtn.onclick=function(){modalDetailTestInstance?.hide();setTimeout(()=>editTest(testId),300)};
+  }).catch(err=>{
+    console.error(err);
+    contentDiv.innerHTML='<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>Erreur de chargement</div>';
+  });
+}
+
+// ============================================
+// GESTION DES RISQUES MULTIPLES (CHECKBOXES)
+// ============================================
+function onRisqueCheckboxChange(checkbox){
+  const id=parseInt(checkbox.value);
+  const item=checkbox.closest('.risque-checkbox-item');
+  if(checkbox.checked){
+    if(!risquesSelectionnes.find(r=>r.id===id)){
+      risquesSelectionnes.push({
+        id:id,
+        reference:item.dataset.reference,
+        intitule:item.dataset.intitule,
+        niveau_criticite:item.dataset.niveau || 'moyen',
+        score_risque:parseFloat(item.dataset.scoreNet) || 0,
+        niveau_brut:item.dataset.niveauBrut || '',
+        score_brut:parseFloat(item.dataset.scoreBrut) || 0,
+        impact:item.dataset.impact || 'modere',
+        probabilite:item.dataset.probabilite || 'possible',
+        couleur:item.dataset.couleur || '#6b7280',
+        campagne:item.dataset.campagne || '',
+        est_revaluation:item.dataset.estRevaluation === 'true'
+      });
+    }
+  }else{
+    risquesSelectionnes=risquesSelectionnes.filter(r=>r.id!==id);
+  }
+  mettreAJourInterface();
+}
+function preselectRisques(){
+  const ids=risquesSelectionnes.map(r=>r.id);
+  document.querySelectorAll('.risque-checkbox').forEach(cb=>{cb.checked=ids.includes(parseInt(cb.value))});
+  mettreAJourInterface();
+}
+function viderRisquesSelectionnes(){
+  document.querySelectorAll('.risque-checkbox').forEach(cb=>{cb.checked=false});
+  risquesSelectionnes=[];
+  mettreAJourInterface();
+}
+function retirerRisqueSelectionne(index){
+  const r=risquesSelectionnes[index];
+  if(!r)return;
+  const cb=document.querySelector(`.risque-checkbox[value="${r.id}"]`);
+  if(cb)cb.checked=false;
+  risquesSelectionnes.splice(index,1);
+  mettreAJourInterface();
+}
+function filtrerRisquesParNiveau(niveau){
+  document.querySelectorAll('.risque-checkbox-item').forEach(item=>{
+    if(!niveau){item.style.display='';return}
+    const itemNiveau=normaliserNiveau(item.dataset.niveau);
+    item.style.display=itemNiveau===niveau?'':'none';
+  });
+}
+function rechercherRisque(){
+  const term=document.getElementById('rechercheRisque').value.toLowerCase().trim();
+  document.querySelectorAll('.risque-checkbox-item').forEach(item=>{
+    if(!term){item.style.display='';return}
+    const ref=(item.dataset.reference||'').toLowerCase();
+    const intitule=(item.dataset.intitule||'').toLowerCase();
+    item.style.display=(ref.includes(term)||intitule.includes(term))?'':'none';
+  });
+}
+function mettreAJourInterface(){
+  const nb1=document.getElementById('nbRisquesSelect');
+  const nb2=document.getElementById('nbRisquesSelectionnes');
+  if(nb1)nb1.textContent=risquesSelectionnes.length;
+  if(nb2)nb2.textContent=risquesSelectionnes.length;
+  afficherRisquesSelectionnes();
+  calculerCriticiteGlobale();
+  afficherAnalyseDetaillee();
+}
+function afficherRisquesSelectionnes(){
+  const el=document.getElementById('risquesSelectionnesList');
+  if(!el)return;
+  if(risquesSelectionnes.length===0){
+    el.innerHTML='<div class="text-muted text-center py-3"><i class="fas fa-info-circle me-2"></i>Aucun risque sélectionné</div>';
+    return;
+  }
+  const couleurs={faible:EgalyxCotation.couleur('Faible'),moyen:EgalyxCotation.couleur('Moyen'),eleve:EgalyxCotation.couleur('Élevé'),critique:EgalyxCotation.couleur('Critique')};   // règle unique
+  const labels={faible:'FAIBLE',moyen:'MOYEN',eleve:'ÉLEVÉ',critique:'CRITIQUE'};
+  let html='<div class="row g-2">';
+  risquesSelectionnes.forEach((r,i)=>{
+    const niveauNorm=normaliserNiveau(r.niveau_criticite);
+    const c=couleurs[niveauNorm];
+    const label=labels[niveauNorm];
+    html+=`<div class="col-md-6 col-lg-4">
+      <div class="d-flex justify-content-between align-items-center p-2 border rounded" style="border-left:4px solid ${c}!important">
+        <div class="flex-grow-1 me-2">
+          <strong class="small">${escapeHtml(r.reference)}</strong>
+          <div class="text-truncate small" style="max-width:180px;" title="${escapeHtml(r.intitule)}">${escapeHtml(r.intitule)}</div>
+          <span class="badge" style="background-color:${c};">${label}</span>
+          <span class="badge bg-secondary ms-1">Net ${EgalyxCotation.fmt(r.score_risque)}${r.score_brut ? ' · brut ' + EgalyxCotation.fmt(r.score_brut) : ''}</span>
+          ${r.est_revaluation ? '<span class="badge bg-warning text-dark ms-1">N-1</span>' : ''}
+        </div>
+        <button class="btn btn-sm btn-outline-danger" onclick="retirerRisqueSelectionne(${i})"><i class="fas fa-times"></i></button>
+      </div>
+    </div>`;
+  });
+  html+='</div>';
+  el.innerHTML=html;
+}
+function calculerCriticiteGlobale(){
+  if(risquesSelectionnes.length===0){
+    ['criticiteBadge','niveauRisqueGlobal'].forEach(id=>{const el=document.getElementById(id);if(el){el.className='badge bg-secondary';el.textContent='Non défini'}});
+    ['probabiliteAffichee','graviteAffichee'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='<span class="badge bg-secondary">-</span>'});
+    const sc=document.getElementById('scoreRisqueGlobal');if(sc)sc.textContent='Score: -';
+    const rec=document.getElementById('recommandationRisqueGlobal');if(rec)rec.style.display='none';
+    return;
+  }
+  const mapScore={faible:0,moyen:1,eleve:2,critique:3};
+  const items=risquesSelectionnes.map(r=>{
+    const niveauNorm=normaliserNiveau(r.niveau_criticite);
+    return {niveauNorm,scoreNiveau:mapScore[niveauNorm],probabilite:r.probabilite||'possible',impact:r.impact||'modere',scoreRisque:parseFloat(r.score_risque)||0};
+  });
+  const maxItem=items.reduce((a,b)=>b.scoreNiveau>a.scoreNiveau?b:a,items[0]);
+  const niveau=maxItem.niveauNorm;
+  const labels={faible:'🟢 Faible',moyen:'🟡 Moyen',eleve:'🟠 Élevé',critique:'🔴 Critique'};
+  const couleurs={faible:'cot-faible',moyen:'cot-moyen',eleve:'cot-eleve',critique:'cot-critique'};   // règle unique
+
+  const cb=document.getElementById('criticiteBadge');
+  if(cb){cb.className=`badge ${couleurs[niveau]}`;cb.textContent=labels[niveau]}
+  const pa=document.getElementById('probabiliteAffichee');
+  if(pa)pa.innerHTML=`<span class="badge bg-secondary">${escapeHtml(maxItem.probabilite).toUpperCase()}</span>`;
+  const ga=document.getElementById('graviteAffichee');
+  if(ga)ga.innerHTML=`<span class="badge bg-secondary">${escapeHtml(maxItem.impact).toUpperCase()}</span>`;
+  const ng=document.getElementById('niveauRisqueGlobal');
+  if(ng){ng.className=`badge ${couleurs[niveau]}`;ng.textContent=labels[niveau]}
+
+  const maxScore=Math.max(...risquesSelectionnes.map(r=>parseFloat(r.score_risque)||0));
+  const sc=document.getElementById('scoreRisqueGlobal');
+  if(sc)sc.textContent=`Score NET max : ${EgalyxCotation.fmt(maxScore)}/25`;
+
+  const recommandations={critique:'🔴 Action IMMÉDIATE requise !',eleve:'🟠 Action RAPIDE nécessaire. Surveillance renforcée.',moyen:'🟡 Plan d\'action à programmer.',faible:'🟢 Surveillance courante.'};
+  const rec=document.getElementById('recommandationRisqueGlobal');
+  const recTxt=document.getElementById('recommandationTexteGlobal');
+  if(rec&&recTxt){
+    if(recommandations[niveau]){rec.style.display='block';recTxt.textContent=recommandations[niveau]}
+    else rec.style.display='none';
+  }
+}
+function afficherAnalyseDetaillee(){
+  const list=document.getElementById('risquesDetailList');
+  const wrap=document.getElementById('analyseRisquesDetail');
+  if(!list||!wrap)return;
+  if(risquesSelectionnes.length===0){wrap.style.display='none';return}
+  wrap.style.display='block';
+  const couleurs={faible:EgalyxCotation.couleur('Faible'),moyen:EgalyxCotation.couleur('Moyen'),eleve:EgalyxCotation.couleur('Élevé'),critique:EgalyxCotation.couleur('Critique')};   // règle unique
+  const labels={faible:'🟢 Faible',moyen:'🟡 Moyen',eleve:'🟠 Élevé',critique:'🔴 Critique'};
+  let html='';
+  risquesSelectionnes.forEach(r=>{
+    const niveauNorm=normaliserNiveau(r.niveau_criticite);
+    const c=couleurs[niveauNorm];
+    const label=labels[niveauNorm];
+    html+=`<div class="col-md-6"><div class="card p-2" style="border-left:4px solid ${c};">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><strong>${escapeHtml(r.reference)}</strong><span class="badge ms-1" style="background-color:${c};">${label}</span></div>
+        <span class="badge bg-light text-dark">Score NET: ${(parseFloat(r.score_risque)||0).toFixed(2)}</span>
+      </div>
+      <div class="small text-secondary">${escapeHtml(r.intitule)}</div>
+      <div class="small mt-1">
+        <span class="badge bg-info">Impact: ${escapeHtml(r.impact||'-')}</span>
+        <span class="badge bg-warning ms-1">Probabilité: ${escapeHtml(r.probabilite||'-')}</span>
+        ${r.campagne ? `<span class="badge bg-secondary ms-1"><i class="fas fa-clipboard-list me-1"></i>${escapeHtml(r.campagne)}</span>` : ''}
+      </div>
+    </div></div>`;
+  });
+  list.innerHTML=html;
+}
+
+// ============================================
+// GESTION DES ÉCARTS
+// ============================================
+function ouvrirModalErreur(testId,erreurId=null){
+  currentTestIdErreur=testId;
+  currentErreurId=erreurId;
+  const form=document.getElementById('erreurForm');
+  const title=document.getElementById('modalErreurTitle');
+  const btn=document.getElementById('btnSauvegarderErreur');
+  form.reset();
+  document.getElementById('erreurTestId').value=testId;
+  document.getElementById('erreurId').value='';
+  document.getElementById('graviteAlerte').innerHTML='';
+  document.getElementById('erreurDateCorrection').value='';
+  document.getElementById('erreurEtat').value='ouverte';
+  toggleChampsCorrection();
+  if(erreurId){
+    title.textContent='✏️ Modifier l\'écart';
+    btn.innerHTML='<i class="fas fa-save me-2"></i>Mettre à jour';
+    btn.setAttribute('onclick','sauvegarderErreur()');
+    chargerErreur(erreurId);
+  }else{
+    title.textContent='➕ Ajouter un écart';
+    btn.innerHTML='<i class="fas fa-save me-2"></i>Sauvegarder';
+    btn.setAttribute('onclick','sauvegarderErreur()');
+    modalErreurInstance=getOrCreateModal('modalErreur');
+    modalErreurInstance?.show();
+  }
+}
+function chargerErreur(erreurId){
+  fetch(`/api/feuille-travail/erreur/${erreurId}`).then(r=>r.json()).then(data=>{
+    if(data.success){
+      const e=data.erreur;
+      document.getElementById('erreurId').value=e.id;
+      document.getElementById('erreurDescription').value=e.description||'';
+      document.getElementById('erreurCategorie').value=e.categorie||'autre';
+      document.getElementById('erreurGravite').value=e.gravite||'moyenne';
+      document.getElementById('erreurImpactFinancier').value=e.impact_financier||'';
+      document.getElementById('erreurImpactQualitatif').value=e.impact_qualitatif||'';
+      document.getElementById('erreurCauseRacine').value=e.cause_racine||'';
+      document.getElementById('erreurAnalyse').value=e.analyse_detaillee||'';
+      document.getElementById('erreurEtat').value=e.etat||'ouverte';
+      document.getElementById('erreurCorrection').value=e.correction_proposee||'';
+      document.getElementById('erreurResponsable').value=e.responsable_correction_id||'';
+      document.getElementById('erreurDateCorrection').value=e.date_correction||'';
+      document.getElementById('erreurCommentaire').value=e.commentaire_correction||'';
+      toggleChampsCorrection();
+      mettreAJourAlerteGravite();
+      modalErreurInstance=getOrCreateModal('modalErreur');
+      modalErreurInstance?.show();
+    }else showToast('error',data.error||'Erreur de chargement');
+  });
+}
+function sauvegarderErreur(){
+  const testId=document.getElementById('erreurTestId').value;
+  const erreurId=document.getElementById('erreurId').value;
+  const desc=document.getElementById('erreurDescription').value.trim();
+  if(!desc){showToast('warning','La description est requise');return}
+  const data={
+    description:desc,
+    categorie:document.getElementById('erreurCategorie').value,
+    gravite:document.getElementById('erreurGravite').value,
+    impact_financier:parseFloat(document.getElementById('erreurImpactFinancier').value)||0,
+    impact_qualitatif:document.getElementById('erreurImpactQualitatif').value,
+    cause_racine:document.getElementById('erreurCauseRacine').value,
+    analyse_detaillee:document.getElementById('erreurAnalyse').value,
+    etat:document.getElementById('erreurEtat').value,
+    correction_proposee:document.getElementById('erreurCorrection').value,
+    responsable_correction_id:parseInt(document.getElementById('erreurResponsable').value)||null,
+    date_correction:document.getElementById('erreurDateCorrection').value||null,
+    commentaire_correction:document.getElementById('erreurCommentaire').value
+  };
+  const method=erreurId?'PUT':'POST';
+  const url=erreurId?`/api/feuille-travail/erreur/${erreurId}`:`/api/feuille-travail/test/${testId}/erreur`;
+  fetch(url,{method:method,headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify(data)})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){
+        showToast('success',erreurId?'Écart mis à jour':'Écart ajouté');
+        modalErreurInstance?.hide();
+        rechargerErreurs(testId);
+      }else showToast('error',d.error||'Erreur');
+    });
+}
+function rechargerErreurs(testId){
+  fetch(`/api/feuille-travail/test/${testId}/erreurs`).then(r=>r.json()).then(d=>{
+    if(!d.success)return;
+    const list=document.getElementById(`erreursList-${testId}`);
+    const cnt=document.getElementById(`erreursCount-${testId}`);
+    if(d.erreurs.length===0){
+      list.innerHTML='<div class="text-muted small">Aucun écart constaté pour ce test.</div>';
+      if(cnt)cnt.textContent='0';
+      return;
+    }
+    let html='';
+    d.erreurs.forEach(e=>{
+      html+=`<div class="erreur-item gravite-${e.gravite} etat-${e.etat}" data-erreur-id="${e.id}"><div class="d-flex justify-content-between align-items-start"><div class="flex-grow-1"><div class="d-flex flex-wrap align-items-center gap-1"><span class="badge ${getGraviteBadge(e.gravite)}">${e.gravite.toUpperCase()}</span><span class="badge ${getEtatBadge(e.etat)}">${e.etat.toUpperCase()}</span><span class="badge bg-light text-dark">${getCategorieLabel(e.categorie)}</span><span class="text-dark">${escapeHtml(e.description)}</span></div>${e.impact_financier?`<div class="text-muted small mt-1">💰 Impact: ${montantOrg(e.impact_financier)}</div>`:''}${e.correction_proposee?`<div class="text-success small">🔧 Correction: ${escapeHtml(e.correction_proposee)}</div>`:''}${e.cause_racine?`<div class="text-muted small">🔍 Cause: ${escapeHtml(e.cause_racine)}</div>`:''}</div><div class="btn-group btn-group-sm ms-2 flex-shrink-0"><button class="btn btn-outline-primary" onclick="ouvrirModalErreur(${e.test_id},${e.id})"><i class="fas fa-edit"></i></button><button class="btn btn-outline-danger" onclick="supprimerErreur(${e.id})"><i class="fas fa-trash"></i></button></div></div></div>`;
+    });
+    list.innerHTML=html;
+    if(cnt)cnt.textContent=d.erreurs.length;
+  });
+}
+function supprimerErreur(erreurId){
+  if(!confirm('Supprimer cet écart ?'))return;
+  let testId=null;
+  const item=document.querySelector(`[data-erreur-id="${erreurId}"]`);
+  if(item){const l=item.closest('[id^="erreursList-"]');if(l)testId=parseInt(l.id.replace('erreursList-',''))}
+  fetch(`/api/feuille-travail/erreur/${erreurId}`,{method:'DELETE',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){showToast('success','Écart supprimé');if(testId)rechargerErreurs(testId);else location.reload()}
+    });
+}
+function mettreAJourAlerteGravite(){
+  const v=document.getElementById('erreurGravite').value;
+  const map={mineure:'🟢 Impact limité, correction rapide possible.',moyenne:'🟡 Impact modéré, correction nécessaire.',majeure:'🟠 Impact significatif, action urgente requise.',critique:'🔴 Impact critique, action immédiate obligatoire !'};
+  document.getElementById('graviteAlerte').innerHTML=map[v]||'';
+}
+function toggleChampsCorrection(){
+  const etat=document.getElementById('erreurEtat').value;
+  if(['corrigee','verifiee','fermee'].includes(etat)&&!document.getElementById('erreurDateCorrection').value){
+    document.getElementById('erreurDateCorrection').value=new Date().toISOString().split('T')[0];
+  }
+}
+function getGraviteBadge(g){return {mineure:'bg-info',moyenne:'bg-warning text-dark',majeure:'bg-danger',critique:'bg-dark'}[g]||'bg-secondary'}
+function getEtatBadge(e){return {ouverte:'bg-secondary',en_cours:'bg-primary',corrigee:'bg-success',verifiee:'bg-info',fermee:'bg-dark'}[e]||'bg-secondary'}
+function getCategorieLabel(c){return {documentaire:'📄 Documentaire',calcul:'🧮 Calcul',procedure:'📋 Procédure',conformite:'⚖️ Conformité',systeme:'💻 Système',autre:'📌 Autre'}[c]||'📌 Autre'}
+
+// ============================================
+// RÉFÉRENCES
+// ============================================
+function chargerReferences(){
+  fetch(`/api/feuille-travail/${feuilleId}/references`).then(r=>r.json()).then(d=>{
+    const t=document.getElementById('referencesContainer');
+    if(d.references&&d.references.length>0){
+      let html='<div class="row g-3">';
+      d.references.forEach(r=>{
+        html+=`<div class="col-md-6"><div class="d-flex justify-content-between align-items-center p-2 border rounded"><div><span class="badge bg-secondary me-2">${escapeHtml(r.type_display||r.type_reference)}</span><strong>${escapeHtml(r.reference)}</strong><div class="small text-secondary">${escapeHtml(r.description||'')}</div></div><button class="btn btn-sm btn-outline-danger" onclick="supprimerReference(${r.id})"><i class="fas fa-trash"></i></button></div></div>`;
+      });
+      html+='</div>';
+      t.innerHTML=html;
+    }else t.innerHTML='<div class="text-center py-5"><i class="fas fa-link fa-3x text-secondary mb-3"></i><h5>Aucune référence</h5></div>';
+  });
+}
+function ajouterReference(){
+  const type=document.getElementById('refType').value;
+  const entite=parseInt(document.getElementById('refEntite').value);
+  const ctx=document.getElementById('refContexte').value;
+  if(!entite){showToast('warning','Sélectionnez un élément');return}
+  fetch(`/api/feuille-travail/${feuilleId}/reference`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({type_reference:type,entite_id:entite,contexte:ctx})})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){showToast('success','Référence ajoutée');getOrCreateModal('modalAjouterReference')?.hide();chargerReferences()}
+      else showToast('error',d.error||'Erreur');
+    });
+}
+function supprimerReference(id){
+  if(!confirm('Supprimer ?'))return;
+  fetch(`/api/feuille-travail/reference/${id}`,{method:'DELETE',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Référence supprimée');chargerReferences()}});
+}
+
+// ============================================
+// COMMENTAIRES
+// ============================================
+function chargerCommentaires(){
+  fetch(`/api/feuille-travail/${feuilleId}/commentaires`).then(r=>r.json()).then(d=>{
+    const t=document.getElementById('commentairesContainer');
+    const cnt=document.getElementById('commentairesCount');
+    if(d.commentaires&&d.commentaires.length>0){
+      if(cnt)cnt.textContent=d.commentaires.length;
+      let html='';
+      d.commentaires.forEach(c=>{
+        html+=`<div class="comment mb-3 p-3 border rounded ${c.statut==='resolu'?'bg-secondary bg-opacity-10':''}"><div class="d-flex justify-content-between"><div><strong>${escapeHtml(c.createur)}</strong> <small class="text-secondary">${escapeHtml(c.date_formatee)}</small>${c.type?`<span class="badge bg-primary ms-2">${escapeHtml(c.type)}</span>`:''}</div><div>${c.statut!=='resolu'?`<button class="btn btn-sm btn-outline-success me-1" onclick="resoudreCommentaire(${c.id})"><i class="fas fa-check"></i> Résoudre</button>`:'<span class="badge bg-success">✅ Résolu</span>'}<button class="btn btn-sm btn-outline-danger" onclick="supprimerCommentaire(${c.id})"><i class="fas fa-trash"></i></button></div></div><p class="mt-1 mb-0">${escapeHtml(c.contenu)}</p>${c.reponses&&c.reponses.length>0?`<div class="mt-2 ms-3 border-start ps-3">${c.reponses.map(r=>`<div class="small mb-1"><strong>${escapeHtml(r.createur)}</strong> <span class="text-secondary">${escapeHtml(r.date_formatee)}</span><br>${escapeHtml(r.contenu)}</div>`).join('')}</div>`:''}</div>`;
+      });
+      t.innerHTML=html;
+    }else{
+      if(cnt)cnt.textContent='0';
+      t.innerHTML='<div class="text-center py-5"><i class="fas fa-comments fa-3x text-secondary mb-3"></i><h5>Aucun commentaire</h5></div>';
+    }
+  });
+}
+function ajouterCommentaire(){
+  const contenu=document.getElementById('commentaireContenu').value;
+  if(!contenu){showToast('warning','Saisir un commentaire');return}
+  const mentions=Array.from(document.getElementById('mentionsSelect').selectedOptions).map(o=>parseInt(o.value));
+  const type=document.getElementById('commentaireType').value;
+  fetch(`/api/feuille-travail/${feuilleId}/commentaire`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({contenu:contenu,mentions:mentions,type:type})})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){
+        showToast('success','Commentaire ajouté');
+        document.getElementById('commentaireContenu').value='';
+        getOrCreateModal('modalAjouterCommentaire')?.hide();
+        chargerCommentaires();
+      }
+    });
+}
+function supprimerCommentaire(id){
+  if(!confirm('Supprimer ?'))return;
+  fetch(`/api/feuille-travail/commentaire/${id}`,{method:'DELETE',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Commentaire supprimé');chargerCommentaires()}});
+}
+function resoudreCommentaire(id){
+  fetch(`/api/feuille-travail/commentaire/${id}/resoudre`,{method:'POST',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Commentaire résolu');chargerCommentaires()}});
+}
+
+// ============================================
+// VERSIONS
+// ============================================
+function chargerVersions(){
+  fetch(`/api/feuille-travail/${feuilleId}/versions`).then(r=>r.json()).then(d=>{
+    const t=document.getElementById('versionsContainer');
+    const timeline=document.getElementById('versionsTimeline');
+    if(d.versions&&d.versions.length>0){
+      let html='<div class="timeline">';
+      d.versions.forEach(v=>{
+        const icon=v.type==='creation'?'fa-plus-circle text-success':v.type==='validation'?'fa-check-circle text-success':v.type==='rollback'?'fa-undo text-warning':'fa-edit text-primary';
+        const label=v.type==='creation'?'Création':v.type==='validation'?'Validation':v.type==='rollback'?'Restauration':'Modification';
+        const date=new Date(v.date);
+        const dateStr=date.toLocaleDateString('fr-FR');
+        const timeStr=date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+        html+=`<div class="timeline-item mb-4"><div class="d-flex justify-content-between align-items-start"><div><div class="d-flex align-items-center gap-2 mb-1"><span class="badge bg-primary">Version ${v.numero}</span><span class="badge ${v.type==='creation'||v.type==='validation'?'bg-success':v.type==='rollback'?'bg-warning':'bg-info'}"><i class="fas ${icon} me-1"></i>${label}</span>${v.taux_conformite!==undefined?`<span class="badge ${v.taux_conformite>=80?'bg-success':v.taux_conformite>=50?'bg-warning':'bg-danger'}">Taux: ${v.taux_conformite}%</span>`:''}</div><div class="small text-secondary"><i class="fas fa-user me-1"></i>${escapeHtml(v.createur||'Système')} <i class="fas fa-calendar-alt ms-2 me-1"></i>${dateStr} à ${timeStr}</div>${v.commentaire?`<div class="mt-1 p-2 bg-light rounded small">📝 ${escapeHtml(v.commentaire)}</div>`:''}${v.nb_tests!==undefined?`<div class="small text-secondary mt-1">📊 ${v.nb_tests} test(s)</div>`:''}</div><button class="btn btn-sm btn-outline-primary" onclick="restaurerVersion(${v.id})"><i class="fas fa-undo me-1"></i> Restaurer</button></div></div>`;
+      });
+      html+='</div>';
+      t.innerHTML=html;
+      if(timeline)timeline.innerHTML=html;
+    }else{
+      const empty='<div class="text-center py-5"><i class="fas fa-code-branch fa-3x text-secondary mb-3"></i><h5>Aucune version</h5><p class="text-secondary">Sauvegardez une version pour suivre l\'évolution.</p><button class="btn btn-primary" onclick="saveVersion()"><i class="fas fa-save me-2"></i>Sauvegarder</button></div>';
+      t.innerHTML=empty;
+      if(timeline)timeline.innerHTML=empty;
+    }
+  });
+}
+function saveVersion(){
+  const commentaire=prompt('Commentaire pour cette version :');
+  if(commentaire===null)return;
+  fetch(`/api/feuille-travail/${feuilleId}/version`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({commentaire:commentaire,type:'modification'})})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){showToast('success',`Version ${d.version} sauvegardée`);chargerVersions();getOrCreateModal('modalVersions')?.hide()}
+      else showToast('error',d.error||'Erreur');
+    });
+}
+function showVersions(){
+  chargerVersions();
+  getOrCreateModal('modalVersions')?.show();
+}
+function restaurerVersion(id){
+  if(!confirm('Restaurer cette version ?'))return;
+  fetch(`/api/feuille-travail/${feuilleId}/restaurer/${id}`,{method:'POST',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){showToast('success',d.message||'Version restaurée');setTimeout(()=>location.reload(),1000)}
+      else showToast('error',d.error||'Erreur');
+    });
+}
+
+// ============================================
+// HISTORIQUE
+// ============================================
+function chargerHistoriqueComplet(){
+  const container=document.getElementById('historiqueContainer');
+  fetch(`/api/feuille-travail/${feuilleId}/historique-complet`).then(r=>r.json()).then(data=>{
+    if(data.success&&data.historique&&data.historique.length>0){
+      let html=`<div class="d-flex justify-content-between align-items-center mb-3"><h5 class="mb-0"><i class="fas fa-list me-2"></i>${data.total} modification(s)</h5><span class="badge bg-secondary">Dernière: ${escapeHtml(data.historique[0].created_at)}</span></div><div class="timeline">`;
+      data.historique.forEach(h=>{
+        const icon=h.action==='ajout'?'fa-plus-circle text-success':h.action==='retrait'?'fa-minus-circle text-danger':'fa-edit text-warning';
+        const label=h.action==='ajout'?'Ajout':h.action==='retrait'?'Retrait':'Modification';
+        const badge=h.action==='ajout'?'bg-success':h.action==='retrait'?'bg-danger':'bg-warning';
+        html+=`<div class="timeline-item mb-3"><div class="d-flex justify-content-between align-items-start"><div><div class="d-flex align-items-center gap-2 flex-wrap"><span class="badge ${badge}"><i class="fas ${icon}"></i> ${label}</span><span class="badge bg-primary">${escapeHtml(h.test_objet)}</span><span class="badge bg-secondary">${escapeHtml(h.risque_reference||'Risque inconnu')}</span></div><div class="small text-secondary mt-1"><i class="fas fa-user me-1"></i>${escapeHtml(h.created_by)} <i class="fas fa-clock ms-2 me-1"></i>${escapeHtml(h.created_at)}</div>${h.commentaire?`<div class="mt-1 text-secondary small">💬 ${escapeHtml(h.commentaire)}</div>`:''}</div></div></div>`;
+      });
+      html+='</div>';
+      container.innerHTML=html;
+    }else{
+      container.innerHTML='<div class="text-center py-5"><i class="fas fa-history fa-3x text-secondary mb-3"></i><h5>Aucun historique</h5></div>';
+    }
+  }).catch(()=>{
+    container.innerHTML='<div class="text-center py-5 text-danger"><i class="fas fa-exclamation-triangle fa-2x mb-2"></i><p>Erreur de chargement</p><button class="btn btn-sm btn-outline-secondary" onclick="chargerHistoriqueComplet()"><i class="fas fa-redo me-1"></i> Réessayer</button></div>';
+  });
+}
+function voirHistoriqueRisques(testId){
+  const container=document.getElementById('historiqueRisquesContent');
+  container.innerHTML='<div class="text-center py-5"><div class="spinner-border text-primary"></div><p>Chargement...</p></div>';
+  getOrCreateModal('modalHistoriqueRisques')?.show();
+  fetch(`/api/feuille-travail/test/${testId}/historique-risques`).then(r=>r.json()).then(data=>{
+    if(data.success&&data.historique&&data.historique.length>0){
+      let html='<div class="timeline">';
+      data.historique.forEach(h=>{
+        const icon=h.action==='ajout'?'fa-plus-circle text-success':h.action==='retrait'?'fa-minus-circle text-danger':'fa-edit text-warning';
+        const label=h.action==='ajout'?'Ajout':h.action==='retrait'?'Retrait':'Modification';
+        const badge=h.action==='ajout'?'bg-success':h.action==='retrait'?'bg-danger':'bg-warning';
+        html+=`<div class="timeline-item"><div class="d-flex justify-content-between align-items-start"><div><span class="badge ${badge}"><i class="fas ${icon}"></i> ${label}</span><span class="ms-2">${escapeHtml(h.risque_reference||'Risque inconnu')}</span><div class="small text-secondary">${escapeHtml(h.commentaire||'')}</div></div><div class="small text-secondary text-end">${escapeHtml(h.created_by||'')}<br>${escapeHtml(h.created_at||'')}</div></div></div>`;
+      });
+      html+='</div>';
+      container.innerHTML=html;
+    }else{
+      container.innerHTML='<div class="text-center py-5"><i class="fas fa-history fa-3x text-secondary mb-3"></i><h5>Aucun historique</h5></div>';
+    }
+  }).catch(()=>{
+    container.innerHTML='<div class="text-center py-5 text-danger"><i class="fas fa-exclamation-triangle fa-2x mb-2"></i><p>Erreur de chargement</p></div>';
+  });
+}
+
+// ============================================
+// PREUVES
+// ============================================
+function supprimerPreuve(name){
+  if(!confirm(`Supprimer "${name}" ?`))return;
+  fetch(`/api/feuille-travail/${feuilleId}/preuve/${encodeURIComponent(name)}`,{method:'DELETE',headers:{'X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Fichier supprimé');location.reload()}});
+}
+function initDragDrop(){
+  const el=document.getElementById('preuvesList');
+  if(!el)return;
+  el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag-over')});
+  el.addEventListener('dragleave',()=>el.classList.remove('drag-over'));
+  el.addEventListener('drop',e=>{
+    e.preventDefault();
+    el.classList.remove('drag-over');
+    const files=e.dataTransfer.files;
+    if(!files.length)return;
+    Array.from(files).forEach(f=>{
+      const fd=new FormData();
+      fd.append('fichier',f);
+      fetch(`/api/feuille-travail/${feuilleId}/upload-preuve`,{method:'POST',body:fd,headers:{'X-CSRFToken':getCsrfToken()}})
+        .then(r=>r.json()).then(d=>{if(d.success)location.reload()});
+    });
+  });
+  document.getElementById('uploadForm')?.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    const files=document.getElementById('fichierUpload').files;
+    if(!files.length){showToast('warning','Sélectionnez un fichier');return}
+    Array.from(files).forEach(f=>{
+      const fd=new FormData();
+      fd.append('fichier',f);
+      fetch(`/api/feuille-travail/${feuilleId}/upload-preuve`,{method:'POST',body:fd,headers:{'X-CSRFToken':getCsrfToken()}})
+        .then(r=>r.json()).then(d=>{if(d.success){showToast('success','Fichier uploadé');location.reload()}});
+    });
+  });
+}
+
+// ============================================
+// LETTRE DE MISSION
+// ============================================
+// Lettre de mission : relue depuis le serveur (egalyx/lettre_mission.py) ; le navigateur ne sert plus que de secours.
+let lettreModeles=[], lettreDestinataires=[], lettrePeutEnvoyer=false;
+function _remplirLettre(d){
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v||''};
+  set('missionDestinataire',d.destinataire);set('missionSociete',d.societe);set('missionDate',d.date);
+  set('missionReference',d.reference);set('missionObjet',d.objet);set('missionIntroduction',d.introduction);
+  set('missionObjectifs',d.objectifs);set('missionPerimetre',d.perimetre);set('missionDateDebut',d.date_debut);
+  set('missionDateFin',d.date_fin);set('missionDuree',d.duree);set('missionEquipe',d.equipe);
+  set('missionLivrables',d.livrables);set('missionModalites',d.modalites);
+  set('missionConfidentialiteTexte',d.confidentialite_texte);set('missionEmetteur',d.emetteur);
+  const cb=document.getElementById('missionConfidentialite');if(cb)cb.checked=d.confidentialite!==false;
+  const sel=document.getElementById('missionModele');if(sel&&d.modele_id)sel.value=String(d.modele_id);
+}
+function chargerLettreMission(){
+  fetch(`/api/feuille-travail/${feuilleId}/lettre-mission/donnees`,{headers:{'X-Requested-With':'fetch'}})
+    .then(r=>r.ok?r.json():Promise.reject(r.status))
+    .then(d=>{
+      lettreModeles=d.modeles||[];lettreDestinataires=d.destinataires||[];lettrePeutEnvoyer=!!d.peut_envoyer;
+      const sel=document.getElementById('missionModele');
+      if(sel){
+        sel.innerHTML=lettreModeles.length?lettreModeles.map(m=>`<option value="${m.id}">${escapeHtml(m.nom)}${m.defaut?' (par défaut)':''}</option>`).join('')
+                                         :'<option value="">En-tête standard (nom et logo de l\'organisation)</option>';
+      }
+      if(d.lettre&&Object.keys(d.lettre).length){_remplirLettre(d.lettre);}
+      else{const raw=localStorage.getItem(`lettre_mission_${feuilleId}`);if(raw){try{_remplirLettre(JSON.parse(raw))}catch(e){}}}
+      afficherHistoriqueLettre(d.historique||[]);
+    })
+    .catch(()=>{const raw=localStorage.getItem(`lettre_mission_${feuilleId}`);if(raw){try{_remplirLettre(JSON.parse(raw))}catch(e){}}});
+}
+function afficherHistoriqueLettre(h){
+  const zone=document.getElementById('lettreHistorique');if(!zone)return;
+  if(!h.length){zone.innerHTML='<span class="text-secondary small">Pas encore envoyée.</span>';return}
+  zone.innerHTML=h.slice(0,5).map(e=>`<div class="small mb-1"><i class="fas fa-paper-plane me-1 ${e.simulation?'text-warning':'text-success'}"></i>
+    ${new Date(e.date+'Z').toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})} — ${escapeHtml((e.a||[e.destinataire]).join(', '))}
+    ${e.cc&&e.cc.length?`<span class="text-secondary">(copie : ${escapeHtml(e.cc.join(', '))})</span>`:''} par ${escapeHtml(e.envoye_par||'')}
+    ${e.simulation?'<span class="badge bg-warning text-dark ms-1">simulé</span>':''}</div>`).join('');
+}
+function collectLettreMission(){
+  const v=id=>(document.getElementById(id)||{}).value||'';
+  return {
+    destinataire:v('missionDestinataire'),societe:v('missionSociete'),date:v('missionDate'),reference:v('missionReference'),
+    objet:v('missionObjet'),introduction:v('missionIntroduction'),objectifs:v('missionObjectifs'),perimetre:v('missionPerimetre'),
+    date_debut:v('missionDateDebut'),date_fin:v('missionDateFin'),duree:v('missionDuree'),equipe:v('missionEquipe'),
+    livrables:v('missionLivrables'),modalites:v('missionModalites'),
+    confidentialite:(document.getElementById('missionConfidentialite')||{}).checked!==false,
+    confidentialite_texte:v('missionConfidentialiteTexte'),emetteur:v('missionEmetteur'),
+    modele_id:v('missionModele')||null
+  };
+}
+function sauvegarderLettreMission(silencieux){
+  const data=collectLettreMission();
+  localStorage.setItem(`lettre_mission_${feuilleId}`,JSON.stringify(data));
+  return fetch(`/api/feuille-travail/${feuilleId}/lettre-mission`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify(data)})
+    .then(r=>r.ok?r.json():Promise.reject(r.status))
+    .then(d=>{if(d.success){if(!silencieux)showToast('success','Lettre enregistrée');return true}throw new Error(d.error)})
+    .catch(()=>{showToast('error','Lettre non enregistrée sur le serveur (copie gardée sur ce poste)');return false});
+}
+async function genererLettreMission(ev){
+  const btn=ev.currentTarget;
+  const orig=btn.innerHTML;
+  btn.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i> Génération...';
+  btn.disabled=true;
+  try{
+    const res=await fetch(`/api/feuille-travail/${feuilleId}/generer-lettre-mission`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({audit_id:auditId,feuille_id:feuilleId})});
+    const d=await res.json();
+    if(d.success&&d.lettre_mission){
+      const lm=d.lettre_mission;
+      const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v||''};
+      set('missionDestinataire',lm.destinataire);
+      set('missionSociete',lm.societe);
+      set('missionObjet',lm.objet);
+      set('missionIntroduction',lm.introduction);
+      set('missionObjectifs',lm.objectifs);
+      set('missionPerimetre',lm.perimetre);
+      set('missionModalites',lm.modalites);
+      set('missionEquipe',lm.equipe);
+      set('missionLivrables',lm.livrables);
+      showToast('success','Lettre générée par l\'IA');
+      sauvegarderLettreMission();
+    }else showToast('error',d.error||'Erreur');
+  }catch(e){showToast('error','Erreur réseau')}
+  finally{btn.innerHTML=orig;btn.disabled=false}
+}
+function exporterLettreMission(){
+  sauvegarderLettreMission(true).then(()=>{
+    const m=(document.getElementById('missionModele')||{}).value||'';
+    window.location.href=`/api/feuille-travail/${feuilleId}/lettre-mission/pdf`+(m?'?modele_id='+m:'');
+  });
+}
+function apercuLettreMission(){
+  sauvegarderLettreMission(true).then(()=>{
+    const m=(document.getElementById('missionModele')||{}).value||'';
+    fetch(`/api/feuille-travail/${feuilleId}/lettre-mission/apercu`+(m?'?modele_id='+m:'')).then(r=>r.text()).then(html=>{
+      const c=document.getElementById('apercuLettreContent');
+      c.innerHTML='<iframe title="Aperçu de la lettre" style="width:100%;height:70vh;border:0"></iframe>';
+      c.querySelector('iframe').srcdoc=html;
+      getOrCreateModal('modalApercuLettre')?.show();
+    });
+  });
+}
+function imprimerApercuLettre(){
+  const f=document.querySelector('#apercuLettreContent iframe');
+  if(f&&f.contentWindow){f.contentWindow.focus();f.contentWindow.print();}
+}
+function envoyerLettreParEmail(){
+  sauvegarderLettreMission(true).then(ok=>{
+    if(!ok)return;
+    if(!lettrePeutEnvoyer){showToast('error',"Seuls le chef de mission, l'équipe d'audit et les responsables de l'audit peuvent envoyer la lettre.");return}
+    const ligne=(d,i)=>`<div class="form-check d-flex align-items-center gap-2 py-1 border-bottom">
+        <input class="form-check-input lm-dest" type="checkbox" id="lmd${i}" data-email="${escapeHtml(d.email)}" ${d.coche?'checked':''}>
+        <label class="form-check-label flex-grow-1" for="lmd${i}"><strong>${escapeHtml(d.nom)}</strong> <span class="text-secondary small">&lt;${escapeHtml(d.email)}&gt;</span>
+          <br><span class="small text-secondary">${escapeHtml(d.role)}${d.fonction?' · '+escapeHtml(d.fonction):''}</span></label>
+        <select class="form-select form-select-sm lm-place" style="width:auto"><option value="a" ${d.place==='a'?'selected':''}>À</option><option value="cc" ${d.place==='cc'?'selected':''}>Copie</option></select></div>`;
+    document.getElementById('lmListe').innerHTML=lettreDestinataires.length?lettreDestinataires.map(ligne).join('')
+      :'<div class="text-secondary small">Aucune personne avec une adresse e-mail dans cet audit (audités, équipe, membres externes). Ajoutez les adresses ci-dessous.</div>';
+    document.getElementById('lmAutresA').value='';document.getElementById('lmAutresCc').value='';
+    document.getElementById('lmObjet').value='';document.getElementById('lmMessage').value='';
+    getOrCreateModal('modalEnvoiLettre')?.show();
+  });
+}
+async function confirmerEnvoiLettre(btn){
+  const a=[],cc=[];
+  document.querySelectorAll('#lmListe .form-check').forEach(l=>{
+    const cb=l.querySelector('.lm-dest');if(!cb.checked)return;
+    (l.querySelector('.lm-place').value==='a'?a:cc).push(cb.dataset.email);
+  });
+  const coupe=t=>t.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);
+  a.push(...coupe(document.getElementById('lmAutresA').value));cc.push(...coupe(document.getElementById('lmAutresCc').value));
+  if(!a.length){showToast('error','Choisissez au moins un destinataire principal (« À »).');return}
+  const orig=btn.innerHTML;btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i> Envoi…';
+  try{
+    const res=await fetch(`/api/feuille-travail/${feuilleId}/lettre-mission/envoyer`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},
+      body:JSON.stringify({a:a,cc:cc,objet:document.getElementById('lmObjet').value,message:document.getElementById('lmMessage').value,
+                           modele_id:(document.getElementById('missionModele')||{}).value||null})});
+    const d=await res.json().catch(()=>({success:false,error:'Réponse illisible du serveur ('+res.status+')'}));
+    if(d.success){showToast(d.simulation?'warning':'success',d.message);bootstrap.Modal.getInstance(document.getElementById('modalEnvoiLettre'))?.hide();chargerLettreMission();}
+    else showToast('error',d.error||'Envoi impossible');
+  }catch(e){showToast('error','Erreur réseau : la lettre n\'est pas partie.')}
+  finally{btn.disabled=false;btn.innerHTML=orig}
+}
+
+// ============================================
+// CRÉATION AUTO TESTS
+// ============================================
+function creerTestsPourRisquesCritiques(){
+  if(!confirm('Créer des tests pour tous les risques critiques non couverts ?'))return;
+  fetch(`/api/feuille-travail/${feuilleId}/creer-tests-risques-critiques`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()}})
+    .then(r=>r.json()).then(d=>{
+      if(d.success){showToast('success',`${d.nb_tests_crees} test(s) créé(s)`);setTimeout(()=>location.reload(),1000)}
+      else showToast('error',d.error||'Erreur');
+    });
+}
+
+// ============================================
+// GRAPHIQUES
+// ============================================
+function initCharts(){chargerDonneesGraphiques();chargerStatistiquesErreurs();chargerCouvertureRisques()}
+function chargerDonneesGraphiques(){
+  fetch(`/api/feuille-travail/${feuilleId}/versions`).then(r=>r.json()).then(d=>{
+    if(d.versions&&d.versions.length>0){
+      const v=[...d.versions].reverse();
+      const labels=v.map(x=>`v${x.numero} (${new Date(x.date).toLocaleDateString()})`);
+      const taux=v.map(x=>x.taux_conformite||0);
+      const nbs=v.map(x=>x.nb_tests||0);
+      creerGraphiqueEvolution(labels,taux,nbs);
+    }else creerGraphiqueEvolution(['Début','Aujourd\'hui'],[0,0],[0,0]);
+  });
+  const testsData={{ tests_data|tojson|safe }};
+  if(testsData&&testsData.length>0){
+    const conformes=testsData.filter(t=>t.resultat==='conforme').length;
+    const nonConformes=testsData.filter(t=>t.resultat==='non_conforme').length;
+    const partiels=testsData.filter(t=>t.resultat==='partiellement_conforme').length;
+    const nonTestes=testsData.filter(t=>t.resultat==='non_testé'||!t.resultat).length;
+    creerGraphiqueResultats(conformes,nonConformes,partiels,nonTestes);
+    const crit={faible:0,moyen:0,eleve:0,critique:0};
+    testsData.forEach(t=>{const n=normaliserNiveau(t.niveau_criticite);if(crit[n]!==undefined)crit[n]++;});
+    creerGraphiqueCriticite(crit);
+  }else{
+    creerGraphiqueResultats(0,0,0,0);
+    creerGraphiqueCriticite({faible:0,moyen:0,eleve:0,critique:0});
+  }
+}
+function creerGraphiqueEvolution(labels,taux,nbs){
+  const c=document.getElementById('evolutionChart');if(!c)return;
+  const ctx=c.getContext('2d');if(evolutionChart)evolutionChart.destroy();
+  evolutionChart=new Chart(ctx,{type:'line',data:{labels:labels,datasets:[{label:'Taux de conformité (%)',data:taux,borderColor:'#10b981',backgroundColor:'rgba(16,185,129,0.1)',borderWidth:3,fill:true,tension:.3,pointRadius:5,pointBackgroundColor:'#10b981',yAxisID:'y'},{label:'Nombre de tests',data:nbs,borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,0.1)',borderWidth:3,fill:true,tension:.3,pointRadius:5,pointBackgroundColor:'#3b82f6',yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'top'}},scales:{y:{title:{display:true,text:'Taux (%)'},min:0,max:100},y1:{position:'right',title:{display:true,text:'Nombre de tests'},grid:{drawOnChartArea:false}}}}});
+}
+function creerGraphiqueResultats(c,nc,p,nt){
+  const el=document.getElementById('resultatsChart');if(!el)return;
+  const ctx=el.getContext('2d');if(resultatsChart)resultatsChart.destroy();
+  resultatsChart=new Chart(ctx,{type:'doughnut',data:{labels:['Conformes','Non conformes','Partiellement','Non testés'],datasets:[{data:[c,nc,p,nt],backgroundColor:['#10b981','#ef4444','#f59e0b','#6b7280'],borderWidth:0,hoverOffset:10}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom'}}}});
+}
+function creerGraphiqueCriticite(c){
+  const el=document.getElementById('criticiteChart');if(!el)return;
+  const ctx=el.getContext('2d');if(criticiteChart)criticiteChart.destroy();
+  criticiteChart=new Chart(ctx,{type:'bar',data:{labels:['Faible','Moyen','Élevé','Critique'],datasets:[{label:'Nombre de tests',data:[c.faible||0,c.moyen||0,c.eleve||0,c.critique||0],backgroundColor:['#10b981','#f59e0b','#ef4444','#dc2626'],borderRadius:8}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,precision:0}}}}});
+}
+function chargerStatistiquesErreurs(){
+  fetch(`/api/feuille-travail/${feuilleId}/statistiques-erreurs`).then(r=>r.json()).then(d=>{
+    if(!d.success)return;
+    const s=d.statistiques;
+    document.getElementById('totalErreursStats').textContent=s.total_erreurs;
+    document.getElementById('statsErreursContainer').innerHTML=`<div class="col-md-3 col-sm-6 mb-2"><div class="card bg-danger bg-opacity-10 border-danger"><div class="card-body text-center"><h3 class="mb-0 text-danger">${s.total_erreurs}</h3><small class="text-secondary">Total écarts</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-warning bg-opacity-10 border-warning"><div class="card-body text-center"><h3 class="mb-0 text-warning">${s.tests_avec_erreurs}</h3><small class="text-secondary">Tests concernés</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-success bg-opacity-10 border-success"><div class="card-body text-center"><h3 class="mb-0 text-success">${s.taux_correction||0}%</h3><small class="text-secondary">Taux de correction</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-primary bg-opacity-10 border-primary"><div class="card-body text-center"><h3 class="mb-0 text-primary">${montantOrg(s.impact_financier_total)}</h3><small class="text-secondary">Impact financier</small></div></div></div>`;
+    creerGraphiqueGravite(s.par_gravite||{});
+    creerGraphiqueCategorie(s.par_categorie||{});
+  });
+}
+function creerGraphiqueGravite(g){
+  const el=document.getElementById('graviteChart');if(!el)return;
+  const ctx=el.getContext('2d');if(graviteChart)graviteChart.destroy();
+  graviteChart=new Chart(ctx,{type:'doughnut',data:{labels:['Mineure','Moyenne','Majeure','Critique'],datasets:[{data:[g.mineure||0,g.moyenne||0,g.majeure||0,g.critique||0],backgroundColor:['#3b82f6','#f59e0b','#ef4444','#dc2626'],borderWidth:0,hoverOffset:10}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom'}}}});
+}
+function creerGraphiqueCategorie(c){
+  const el=document.getElementById('categorieChart');if(!el)return;
+  const ctx=el.getContext('2d');if(categorieChart)categorieChart.destroy();
+  categorieChart=new Chart(ctx,{type:'bar',data:{labels:['Documentaire','Calcul','Procédure','Conformité','Système','Autre'],datasets:[{label:'Nombre d\'écarts',data:[c.documentaire||0,c.calcul||0,c.procedure||0,c.conformite||0,c.systeme||0,c.autre||0],backgroundColor:['#3b82f6','#10b981','#f59e0b','#8b5cf6','#ec4899','#6b7280'],borderRadius:8}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,precision:0}}}}});
+}
+function chargerCouvertureRisques(){
+  fetch(`/api/feuille-travail/${feuilleId}/couverture-risques-complete`).then(r=>r.json()).then(d=>{
+    if(!d.success)return;
+    const t=document.getElementById('couvertureRisquesContainer');
+    const badge=document.getElementById('tauxCouvertureRisques');
+    if(badge)badge.textContent=`${d.statistiques.taux_couverture||0}%`;
+    t.innerHTML=`<div class="col-md-3 col-sm-6 mb-2"><div class="card bg-purple bg-opacity-10 border-purple"><div class="card-body text-center"><h3 class="mb-0 text-purple">${d.statistiques.total_tests}</h3><small class="text-secondary">Total tests</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-success bg-opacity-10 border-success"><div class="card-body text-center"><h3 class="mb-0 text-success">${d.statistiques.tests_avec_risques}</h3><small class="text-secondary">Tests avec risques</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-info bg-opacity-10 border-info"><div class="card-body text-center"><h3 class="mb-0 text-info">${d.statistiques.total_associations}</h3><small class="text-secondary">Associations risques</small></div></div></div><div class="col-md-3 col-sm-6 mb-2"><div class="card bg-warning bg-opacity-10 border-warning"><div class="card-body text-center"><h3 class="mb-0 text-warning">${d.statistiques.taux_couverture||0}%</h3><small class="text-secondary">Taux de couverture</small></div></div></div>`;
+    creerGraphiqueCouvertureRisques(d.risques_couverts||[]);
+    afficherRisquesCouverts(d.risques_couverts||[],d.tests_sans_risque||[]);
+  });
+}
+function creerGraphiqueCouvertureRisques(risques){
+  const el=document.getElementById('couvertureRisquesChart');if(!el)return;
+  const ctx=el.getContext('2d');if(couvertureRisquesChart)couvertureRisquesChart.destroy();
+  const labels=risques.map(r=>r.risque.reference);
+  const data=risques.map(r=>r.nb_tests);
+  const colors=risques.map(r=>{
+    const n=normaliserNiveau(r.risque.niveau_net||r.risque.niveau_criticite);
+    return {faible:'#10b981',moyen:'#f59e0b',eleve:'#ef4444',critique:'#dc2626'}[n]||'#6b7280';
+  });
+  couvertureRisquesChart=new Chart(ctx,{type:'bar',data:{labels:labels,datasets:[{label:'Tests de contrôle',data:data,backgroundColor:colors,borderRadius:8,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false},tooltip:{callbacks:{afterBody:function(items){const r=risques[items[0].dataIndex];return [`Criticité: ${r.risque.niveau_net||r.risque.niveau_criticite||'-'}`,`Impact: ${r.risque.impact||'-'}`,`Probabilité: ${r.risque.probabilite||'-'}`]}}}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,precision:0}}}}});
+}
+function afficherRisquesCouverts(couverts,sansRisque){
+  const el=document.getElementById('risquesCouvertsList');
+  if(!el)return;
+  if(couverts.length===0&&sansRisque.length===0){
+    el.innerHTML='<div class="text-muted text-center py-3">Aucune donnée</div>';
+    return;
+  }
+  let html='<div class="table-responsive"><table class="table table-sm table-hover"><thead><tr><th>Risque</th><th>Niveau</th><th>Tests</th><th>Statut</th></tr></thead><tbody>';
+  couverts.forEach(c=>{
+    const n=normaliserNiveau(c.risque.niveau_net||c.risque.niveau_criticite);
+    const cls={faible:'bg-success',moyen:'bg-warning',eleve:'bg-danger',critique:'bg-dark'}[n]||'bg-secondary';
+    html+=`<tr><td><strong>${escapeHtml(c.risque.reference)}</strong></td><td><span class="badge ${cls}">${n.toUpperCase()}</span></td><td><span class="badge bg-primary">${c.nb_tests}</span></td><td>${c.nb_tests>0?'✅ Couvert':'❌ Non couvert'}</td></tr>`;
+  });
+  if(sansRisque.length>0)html+=`<tr><td colspan="4" class="text-muted fw-bold">⚠️ ${sansRisque.length} test(s) sans risque associé</td></tr>`;
+  html+='</tbody></table></div>';
+  el.innerHTML=html;
+}
+
+// ============================================
+// ACTUALISATION CONTEXTE GRC
+// ============================================
+function actualiserContexteGRC(){
+  const btn=document.querySelector('.fk-card-header .btn-light');
+  if(!btn)return;
+  const orig=btn.innerHTML;
+  btn.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i> Actualisation...';
+  btn.disabled=true;
+  fetch(`/api/feuille-travail/${feuilleId}/contexte-grc`)
+    .then(r=>r.json()).then(d=>{
+      if(d.success)location.reload();
+      else{showToast('error','Erreur lors de l\'actualisation');btn.innerHTML=orig;btn.disabled=false}
+    })
+    .catch(()=>{showToast('error','Erreur réseau');btn.innerHTML=orig;btn.disabled=false});
+}
+
+// ============================================
+// ÉVÉNEMENTS ONGLETS
+// ============================================
+document.getElementById('analytics-tab')?.addEventListener('shown.bs.tab',function(){
+  setTimeout(()=>{
+    evolutionChart?.update();
+    resultatsChart?.update();
+    criticiteChart?.update();
+    chargerStatistiquesErreurs();
+    chargerCouvertureRisques();
+  },100);
+});
+document.getElementById('commentaires-tab')?.addEventListener('shown.bs.tab',chargerCommentaires);
+document.getElementById('references-tab')?.addEventListener('shown.bs.tab',chargerReferences);
+document.getElementById('versions-tab')?.addEventListener('shown.bs.tab',chargerVersions);
+document.getElementById('historique-tab')?.addEventListener('shown.bs.tab',chargerHistoriqueComplet);
+
+// Autosave observations / résultats
+document.addEventListener('input',function(e){
+  if(e.target.classList.contains('observations-text')){
+    const id=e.target.dataset.testId;
+    if(risksTimeouts['obs'+id])clearTimeout(risksTimeouts['obs'+id]);
+    risksTimeouts['obs'+id]=setTimeout(()=>{
+      fetch(`/api/feuille-travail/test/${id}`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({observations:e.target.value})});
+    },800);
+  }
+});
+document.addEventListener('change',function(e){
+  if(e.target.classList.contains('resultat-select')){
+    fetch(`/api/feuille-travail/test/${e.target.dataset.testId}`,{method:'PUT',headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()},body:JSON.stringify({resultat:e.target.value})});
+  }
+});
+
+// ============================================
+// INITIALISATION
+// ============================================
+document.addEventListener('DOMContentLoaded',function(){
+  chargerReferences();
+  chargerCommentaires();
+  chargerVersions();
+  chargerHistoriqueComplet();
+  initCharts();
+  initDragDrop();
+  chargerLettreMission();
+
+  const today=new Date().toISOString().split('T')[0];
+  if(document.getElementById('missionDate')&&!document.getElementById('missionDate').value)document.getElementById('missionDate').value=today;
+  if(document.getElementById('missionReference')&&!document.getElementById('missionReference').value){
+    const year=new Date().getFullYear();
+    document.getElementById('missionReference').value=`LM-${auditId}-${year}-001`;
+  }
+  if(document.getElementById('missionEmetteur')&&!document.getElementById('missionEmetteur').value){
+    document.getElementById('missionEmetteur').value=`${currentUserUsername} - Auditeur principal`;
+  }
+  if(document.getElementById('missionDateDebut')&&!document.getElementById('missionDateDebut').value&&auditDateDebut)document.getElementById('missionDateDebut').value=auditDateDebut;
+  if(document.getElementById('missionDateFin')&&!document.getElementById('missionDateFin').value&&auditDateFin)document.getElementById('missionDateFin').value=auditDateFin;
+
+  document.querySelectorAll('#lettreMissionForm input, #lettreMissionForm textarea, #lettreMissionForm select').forEach(el=>{
+    el.addEventListener('change',sauvegarderLettreMission);
+    el.addEventListener('blur',sauvegarderLettreMission);
+  });
+  setInterval(sauvegarderLettreMission,30000);
+});
+</script>
+{% endblock %}

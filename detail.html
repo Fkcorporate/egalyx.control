@@ -1,0 +1,1089 @@
+{% extends "base.html" %}
+{% import "_macros/cotation.html" as cot %}
+{% import "_macros/page.html" as pg %}
+
+{% block title %}{{ programme.nom }} - Programme d'Audit - Egalyx{% endblock %}
+
+{% block content %}
+<style>
+    /* ============================================
+       STYLES PROFESSIONNELS
+       ============================================ */
+    
+    :root {
+        --fk-navy: #0A1929;
+        --fk-blue: #1A3C6B;
+        --fk-accent: #0066CC;
+        --fk-light-blue: #3B82F6;
+        --fk-steel: #334155;
+        --fk-platinum: #F8FAFC;
+        --fk-success: #0D9488;
+        --fk-warning: #F59E0B;
+        --fk-error: #DC2626;
+        
+        --primary-gradient: linear-gradient(135deg, var(--fk-navy) 0%, var(--fk-blue) 100%);
+        --accent-gradient: linear-gradient(135deg, var(--fk-accent) 0%, var(--fk-light-blue) 100%);
+        
+        --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.08);
+        --shadow-medium: 0 8px 40px rgba(0, 0, 0, 0.12);
+        --radius-sm: 8px;
+        --radius-md: 12px;
+        --radius-lg: 16px;
+        --radius-xl: 20px;
+        --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .container-fluid { max-width: 1600px; margin: 0 auto; padding: 1.5rem; }
+    .card { border: none; border-radius: var(--radius-lg); background: white; transition: var(--transition-smooth); }
+    .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-medium); }
+    .badge-custom { padding: 0.5rem 1rem; border-radius: 30px; font-weight: 500; }
+    .btn-custom { border-radius: var(--radius-md); padding: 0.6rem 1.2rem; font-weight: 500; transition: var(--transition-smooth); }
+    .btn-custom:hover { transform: translateY(-2px); }
+    
+    .table-custom { border-collapse: separate; border-spacing: 0 8px; }
+    .table-custom thead th { background: #f8fafc; border: none; color: #64748b; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; padding: 1rem; }
+    .table-custom tbody tr { background: white; border-radius: var(--radius-md); transition: var(--transition-smooth); }
+    .table-custom tbody tr:hover { box-shadow: var(--shadow-soft); }
+    .table-custom tbody td { padding: 1rem; vertical-align: middle; border: none; }
+    
+    .progress-custom { height: 6px; border-radius: 3px; background: #e2e8f0; }
+    .progress-bar-custom { border-radius: 3px; background: var(--accent-gradient); }
+    
+    .organisation-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 500; }
+    .org-pays { background: #dbeafe; color: #1e40af; }
+    .org-pole { background: #dcfce7; color: #166534; }
+    .org-direction { background: #fed7aa; color: #9a3412; }
+    
+    /* Aperçu risque */
+    #risqueApercu {
+        transition: all 0.3s ease;
+    }
+    
+    @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-in { animation: slideIn 0.5s ease forwards; }
+    
+    [data-bs-theme="dark"] .card { background: #1e293b !important; }
+    [data-bs-theme="dark"] .table-custom thead th { background: #0f172a !important; color: #94a3b8 !important; }
+    [data-bs-theme="dark"] .table-custom tbody tr { background: #1e293b !important; }
+    [data-bs-theme="dark"] .table-custom tbody td { color: #e2e8f0; }
+    [data-bs-theme="dark"] .bg-light { background: #0f172a !important; }
+</style>
+
+{{ pg.styles() }}
+{#- ================= Présentation modernisée (2026-11) : en-tête, indicateurs, missions. Modals et scripts d'origine conservés. ================= -#}
+{% set ST_PROG = {'en_elaboration': ('En élaboration', '#6941C6', '#F4F3FF'), 'approuve': ('Approuvé', '#175CD3', '#EFF8FF'), 'actif': ('En exécution', '#067647', '#ECFDF3'),
+                  'cloture': ('Clôturé', '#475467', '#F2F4F7'), 'archive': ('Archivé', '#475467', '#F2F4F7')} %}
+{% set ST_MIS = {'planifie': ('Planifiée', '#475467', '#F2F4F7'), 'en_cours': ('En cours', '#175CD3', '#EFF8FF'), 'termine': ('Réalisée', '#067647', '#ECFDF3'),
+                 'realise': ('Réalisée', '#067647', '#ECFDF3'), 'realisee': ('Réalisée', '#067647', '#ECFDF3'), 'reporte': ('Reportée', '#B54708', '#FEF0C7'),
+                 'annule': ('Annulée', '#B42318', '#FEE4E2'), 'suspendu': ('Suspendue', '#B54708', '#FEF0C7')} %}
+{% set PRIO = {'critique': ('Critique', '#B42318', '#FEE4E2'), 'haute': ('Haute', '#B54708', '#FEF0C7'), 'elevee': ('Élevée', '#B54708', '#FEF0C7'),
+               'moyenne': ('Moyenne', '#175CD3', '#EFF8FF'), 'basse': ('Basse', '#475467', '#F2F4F7'), 'faible': ('Faible', '#475467', '#F2F4F7')} %}
+{% set sp = ST_PROG.get(programme.statut, ((programme.statut or '—')|replace('_', ' ')|capitalize, '#475467', '#F2F4F7')) %}
+{% set nb = missions_data|length %}
+{% set faites = missions_data|selectattr('statut', 'in', ['termine', 'realise', 'realisee'])|list|length %}
+{% set en_cours = missions_data|selectattr('statut', 'equalto', 'en_cours')|list|length %}
+{% set retard = missions_data|selectattr('est_en_retard')|rejectattr('statut', 'in', ['termine', 'realise', 'realisee', 'annule'])|list|length %}
+{% set jours = missions_data|sum(attribute='duree_estimee') %}
+<style>
+  .pd { max-width: 1320px; margin: 0 auto; padding: 1rem 1.25rem !important; }
+  .pd .card { box-shadow: none; }
+  .pd-tete { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 1.1rem 1.3rem; margin-bottom: 1rem; }
+  .pd-fil { font-size: .82rem; color: var(--bs-secondary-color); margin-bottom: .5rem; } .pd-fil a { color: inherit; text-decoration: none; } .pd-fil a:hover { color: #1D4ED8; }
+  .pd-ligne { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-end; }
+  .pd-tete h1 { font-size: 1.4rem; font-weight: 750; margin: 0; color: var(--bs-emphasis-color); }
+  .pd-ref { font-size: .75rem; font-weight: 700; color: #1D4ED8; background: #EFF4FF; border-radius: 6px; padding: .15rem .45rem; margin-right: .5rem; vertical-align: middle; }
+  .pd-meta { display: flex; gap: .4rem 1.1rem; flex-wrap: wrap; font-size: .82rem; color: var(--bs-secondary-color); margin-top: .5rem; align-items: center; }
+  .pd-pastille { display: inline-block; font-size: .72rem; font-weight: 650; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; }
+  .pd-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .pd-actions .btn-light { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); color: var(--bs-body-color); }
+  .pd-actions .btn-light:hover { border-color: #84ADFF; color: #1D4ED8; }
+  .pd-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+  @media (max-width: 1100px) { .pd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .pd-kpi { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; padding: .9rem 1rem; }
+  .pd-kpi span { font-size: .7rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); }
+  .pd-kpi b { display: block; font-size: 1.5rem; font-weight: 750; line-height: 1.15; margin-top: .1rem; font-variant-numeric: tabular-nums; }
+  .pd-kpi small { font-size: .75rem; color: var(--bs-secondary-color); }
+  .pd-barre { height: 6px; border-radius: 3px; background: var(--bs-tertiary-bg); overflow: hidden; margin-top: .45rem; } .pd-barre span { display: block; height: 100%; }
+  .pd-grille { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  @media (max-width: 1100px) { .pd-grille { grid-template-columns: 1fr; } }
+  .pd-repart { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--bs-tertiary-bg); margin: .5rem 0 .4rem; }
+  .pd-leg { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .78rem; color: var(--bs-secondary-color); } .pd-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: .3rem; }
+  .pd-trims { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: .35rem; margin-top: .75rem; }
+  .pd-trim { border: 1px solid var(--bs-border-color); border-radius: 8px; padding: .35rem .4rem; text-align: center; font-size: .72rem; color: var(--bs-secondary-color); }
+  .pd-trim b { display: block; font-size: 1rem; color: var(--bs-body-color); }
+  .pd-table { width: 100%; font-size: .87rem; }
+  .pd-table th { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); font-weight: 650; padding: .55rem .6rem; border-bottom: 1px solid var(--bs-border-color); white-space: nowrap; }
+  .pd-table td { padding: .7rem .6rem; border-bottom: 1px solid var(--bs-border-color); vertical-align: middle; }
+  .pd-table tbody tr:hover { background: var(--bs-tertiary-bg); }
+  .pd-table tr.pd-retard td:first-child { box-shadow: inset 3px 0 0 #F04438; }
+  .pd-mref { font-size: .72rem; font-weight: 700; color: var(--bs-secondary-color); }
+  .pd-titre { font-weight: 650; color: var(--bs-emphasis-color); text-decoration: none; } .pd-titre:hover { color: #1D4ED8; }
+  .pd-sous { font-size: .76rem; color: var(--bs-secondary-color); }
+  .pd-act .btn { border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-body-color); }
+  .pd-act .btn:hover { border-color: #84ADFF; color: #1D4ED8; }
+  .pd-dl { display: grid; grid-template-columns: 150px 1fr; gap: .45rem 1rem; font-size: .88rem; margin: 0; } .pd-dl dt { color: var(--bs-secondary-color); font-weight: 500; } .pd-dl dd { margin: 0; }
+  #selectionBar { background: #EFF4FF; border: 1px solid #C7D7FE; border-radius: 10px; padding: .55rem .85rem; margin-bottom: .75rem; align-items: center; gap: .75rem; }
+</style>
+{% include "egalyx/_theme_bleu.html" %}
+
+<div class="container-fluid pd">
+  <div class="pd-tete eg-bleu">
+    <div class="pd-fil"><a href="{{ url_for('liste_programmes_audit') }}"><i class="fas fa-arrow-left me-1"></i>Programmes d'audit</a></div>
+    <div class="pd-ligne">
+      <div>
+        <h1><span class="pd-ref">{{ programme.reference }}</span>{{ programme.nom }}</h1>
+        <div class="pd-meta">
+          <span class="pd-pastille" style="color:{{ sp[1] }};background:{{ sp[2] }}">{{ sp[0] }}</span>
+          <span><i class="fas fa-calendar me-1"></i>{{ programme.annee_debut }}{% if programme.annee_fin and programme.annee_fin != programme.annee_debut %} – {{ programme.annee_fin }}{% endif %} · {{ (programme.periode or '')|capitalize }}</span>
+          <span><i class="fas fa-gears me-1"></i>{{ {'risques': 'Fondé sur les risques', 'auto_risques': 'Fondé sur les risques', 'hybride': 'Hybride', 'manuel': 'Manuel'}.get(programme.methode_generation, (programme.methode_generation or '')|replace('_', ' ')|capitalize) }}</span>
+          {% if programme.pays %}<span><i class="fas fa-earth-africa me-1"></i>{{ programme.pays.nom }}</span>{% endif %}
+          {% if programme.pole %}<span><i class="fas fa-layer-group me-1"></i>{{ programme.pole.nom }}</span>{% endif %}
+          {% if programme.direction %}<span><i class="fas fa-sitemap me-1"></i>{{ programme.direction.nom }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="pd-actions">
+        <a href="{{ url_for('chronogramme_programme', id=programme.id) }}" class="btn btn-sm btn-light"><i class="fas fa-chart-gantt me-1"></i>Chronogramme</a>
+        <a href="{{ url_for('plan_pluie_programme', programme_id=programme.id) }}" class="btn btn-sm btn-light"><i class="fas fa-cloud-rain me-1"></i>Plan de repli</a>
+        <div class="dropdown">
+          <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-download me-1"></i>Exporter</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="{{ url_for('exporter_programme', id=programme.id, format='pdf') }}"><i class="fas fa-file-pdf me-2 text-danger"></i>PDF</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('exporter_programme', id=programme.id, format='excel') }}"><i class="fas fa-file-excel me-2 text-success"></i>Excel</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('exporter_programme', id=programme.id, format='csv') }}"><i class="fas fa-file-csv me-2"></i>CSV</a></li>
+          </ul>
+        </div>
+        <div class="dropdown">
+          <button class="btn btn-sm btn-light" data-bs-toggle="dropdown" title="Plus d'actions"><i class="fas fa-ellipsis"></i></button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="#" onclick="openEditModal({{ programme.id }}); return false;"><i class="fas fa-pen me-2"></i>Modifier</a></li>
+            <li><a class="dropdown-item" href="#" onclick="dupliquerProgramme({{ programme.id }}); return false;"><i class="fas fa-copy me-2"></i>Dupliquer</a></li>
+            {% if programme.methode_generation in ['auto_risques', 'hybride', 'risques'] %}<li><a class="dropdown-item" href="#" onclick="regenererMissions({{ programme.id }}); return false;"><i class="fas fa-wand-magic-sparkles me-2"></i>Régénérer depuis les risques</a></li>{% endif %}
+            {% if programme.statut == 'actif' %}<li><a class="dropdown-item" href="#" onclick="openDesapprouverModal({{ programme.id }}); return false;"><i class="fas fa-rotate-left me-2 text-warning"></i>Retirer l'approbation</a></li>{% endif %}
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item text-danger" href="#" onclick="openArchiveModal({{ programme.id }}); return false;"><i class="fas fa-box-archive me-2"></i>Archiver</a></li>
+          </ul>
+        </div>
+        {% if programme.statut == 'en_elaboration' %}
+        <button class="btn btn-sm btn-success" onclick="openApproveModal({{ programme.id }}); return false;"><i class="fas fa-circle-check me-1"></i>Approuver</button>
+        {% endif %}
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addMissionModal"><i class="fas fa-plus me-1"></i>Mission</button>
+      </div>
+    </div>
+  </div>
+
+  {% set nb_utiles = nb - (missions_data|selectattr('statut', 'in', ['annule', 'annulee'])|list|length) %}
+  {% set pct = ((faites / nb_utiles * 100)|round|int) if nb_utiles else 0 %}
+  <div class="pd-kpis">
+    <div class="pd-kpi"><span>Missions</span><b>{{ nb }}</b><small>{{ jours }} jours d'audit estimés</small></div>
+    <div class="pd-kpi"><span>Réalisées</span><b style="color:#079455">{{ faites }}</b><small>{{ pct }} % du programme</small><div class="pd-barre"><span style="width:{{ pct }}%;background:#17B26A"></span></div></div>
+    <div class="pd-kpi"><span>En cours</span><b style="color:#1D4ED8">{{ en_cours }}</b><small>{{ nb - faites - en_cours }} à lancer</small></div>
+    <div class="pd-kpi"><span>En retard</span><b style="color:{{ '#D92D20' if retard else 'inherit' }}">{{ retard }}</b><small>{{ 'à replanifier' if retard else 'aucune' }}</small></div>
+    <div class="pd-kpi"><span>Risques élevés et critiques</span><b>{{ nb_eleves_net|default(nb_risques_net)|default(0) }}</b><small>{{ nb_risques_net|default(0) }} critique(s) dans la cartographie</small></div>
+  </div>
+
+  <div class="pd-grille">
+    {% call pg.carte('Répartition des missions') %}
+      {% set PR = [('critique', '#F04438'), ('haute', '#F79009'), ('elevee', '#F79009'), ('moyenne', '#2E90FA'), ('basse', '#98A2B3'), ('faible', '#98A2B3')] %}
+      {% if nb %}
+      <div class="pd-repart">{% for p, coul in PR %}{% set n = missions_data|selectattr('priorite', 'equalto', p)|list|length %}{% if n %}<span style="width:{{ n / nb * 100 }}%;background:{{ coul }}" title="{{ PRIO[p][0] }} : {{ n }}"></span>{% endif %}{% endfor %}</div>
+      <div class="pd-leg">{% for p, coul in PR %}{% set n = missions_data|selectattr('priorite', 'equalto', p)|list|length %}{% if n %}<span><i style="background:{{ coul }}"></i>{{ PRIO[p][0] }} : {{ n }}</span>{% endif %}{% endfor %}</div>
+      <div class="pd-trims">
+        {% for a in range(programme.annee_debut, (programme.annee_fin or programme.annee_debut) + 1) %}{% for t in range(1, 5) %}
+          {% set n = missions_data|selectattr('annee_prevue', 'equalto', a)|selectattr('trimestre_prevue', 'equalto', t)|list|length %}
+          <div class="pd-trim" style="{{ 'border-color:#84ADFF;background:#F5F8FF' if n }}"><b>{{ n }}</b>T{{ t }} {{ a }}</div>
+        {% endfor %}{% endfor %}
+      </div>
+      {% else %}<p class="text-secondary small mb-0">Aucune mission pour l'instant.</p>{% endif %}
+    {% endcall %}
+    {% call pg.carte('Le programme') %}
+      <dl class="pd-dl">
+        {% if programme.description %}<dt>Description</dt><dd>{{ programme.description }}</dd>{% endif %}
+        <dt>Ressources</dt><dd>{{ programme.ressources_disponibles or '—' }} auditeur(s)</dd>
+        <dt>Durée moyenne</dt><dd>{{ programme.duree_moyenne_mission or '—' }} jours / mission</dd>
+        {% if programme.capacite_max_trimestre %}<dt>Capacité</dt><dd>{{ programme.capacite_max_trimestre }} missions / trimestre</dd>{% endif %}
+        {% if programme.frequence_audit %}<dt>Fréquence</dt><dd>{{ programme.frequence_audit|capitalize }}</dd>{% endif %}
+        <dt>Créé</dt><dd>{{ programme.created_at.strftime('%d/%m/%Y') if programme.created_at }}{% if programme.createur %} par {{ programme.createur.username }}{% endif %}</dd>
+        {% if programme.date_approbation %}<dt>Approuvé le</dt><dd>{{ programme.date_approbation.strftime('%d/%m/%Y') }}</dd>{% endif %}
+      </dl>
+    {% endcall %}
+  </div>
+
+  <div class="pg-carte">
+    <div class="pg-carte-titre"><h2>Missions ({{ nb }})</h2>
+      <div class="d-flex gap-2">
+        <div class="dropdown">
+          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="fas fa-filter me-1"></i>Priorité</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="?">Toutes</a></li>
+            {% for p in ('critique', 'elevee', 'moyenne', 'faible') %}<li><a class="dropdown-item" href="?priorite={{ p }}">{{ PRIO[p][0] }}</a></li>{% endfor %}
+          </ul>
+        </div>
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addMissionModal"><i class="fas fa-plus me-1"></i>Ajouter</button>
+      </div>
+    </div>
+    <div id="selectionBar" class="d-none">
+      <i class="fas fa-check-square text-primary"></i><span><b id="selectedCount">0</b> mission(s) sélectionnée(s)</span>
+      <button class="btn btn-sm btn-danger ms-auto" onclick="preparerSuppressionBloc()"><i class="fas fa-trash me-1"></i>Supprimer</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="deselectAll()">Annuler</button>
+    </div>
+    {% if missions_data %}
+    <div class="table-responsive">
+    <table class="pd-table">
+      <thead><tr><th style="width:32px"><input type="checkbox" class="form-check-input" id="selectAllMissions" onchange="toggleAllMissions()"></th>
+        <th>Mission</th><th>Prévue</th><th>Priorité</th><th>Responsable</th><th class="text-end">Durée</th><th>Statut</th><th></th></tr></thead>
+      <tbody>
+      {% for mission in missions_data|sort(attribute='reference') %}
+        {% set sm = ST_MIS.get(mission.statut, ((mission.statut or '—')|replace('_', ' ')|capitalize, '#475467', '#F2F4F7')) %}
+        {% set pr = PRIO.get(mission.priorite, ((mission.priorite or '—')|capitalize, '#475467', '#F2F4F7')) %}
+        {% set en_retard = mission.est_en_retard and mission.statut not in ('termine', 'realise', 'realisee', 'annule') %}
+        <tr class="{{ 'pd-retard' if en_retard }}">
+          <td><input type="checkbox" class="form-check-input mission-checkbox" value="{{ mission.id }}" onchange="toggleMissionSelection({{ mission.id }}, this)"></td>
+          <td><div class="pd-mref">{{ mission.reference }}</div>
+            <a href="#" class="pd-titre" data-bs-toggle="modal" data-bs-target="#missionModal{{ mission.id }}">{{ mission.titre }}</a>
+            <div class="pd-sous">{% if mission.risque %}<i class="fas fa-shield-halved me-1"></i>{{ mission.risque.reference }} — {{ mission.risque.intitule|truncate(60) }}{% endif %}
+              {% if mission.audit %}<span class="ms-2"><i class="fas fa-link me-1"></i><a href="{{ url_for('detail_audit', id=mission.audit.id) }}">{{ mission.audit.reference }}</a></span>{% endif %}</div></td>
+          <td class="text-nowrap">{% if mission.trimestre_prevue %}T{{ mission.trimestre_prevue }} {% endif %}{{ mission.annee_prevue }}
+            {% if mission.date_debut_prevue %}<div class="pd-sous">{{ mission.date_debut_prevue[8:10] }}/{{ mission.date_debut_prevue[5:7] }}{% if mission.date_fin_prevue %} → {{ mission.date_fin_prevue[8:10] }}/{{ mission.date_fin_prevue[5:7] }}{% endif %}</div>{% endif %}</td>
+          <td><span class="pd-pastille" style="color:{{ pr[1] }};background:{{ pr[2] }}">{{ pr[0] }}</span></td>
+          <td class="text-nowrap">{{ mission.responsable.username if mission.responsable else '—' }}</td>
+          <td class="text-end text-nowrap">{{ mission.duree_estimee or 0 }} j</td>
+          <td><span class="pd-pastille" style="color:{{ sm[1] }};background:{{ sm[2] }}">{{ sm[0] }}</span>{% if en_retard %} <span class="pd-pastille" style="color:#B42318;background:#FEE4E2">En retard</span>{% endif %}</td>
+          <td class="text-end pd-act text-nowrap">
+            <button class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#missionModal{{ mission.id }}" title="Détail"><i class="fas fa-eye"></i></button>
+            <div class="dropdown d-inline-block">
+              <button class="btn btn-sm" data-bs-toggle="dropdown" title="Actions"><i class="fas fa-ellipsis"></i></button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                {% if not mission.audit_id and mission.statut == 'planifie' %}<li><a class="dropdown-item" href="{{ url_for('convertir_mission_audit', id=mission.id) }}"><i class="fas fa-play me-2 text-success"></i>Lancer l'audit</a></li>
+                {% elif mission.audit_id %}<li><a class="dropdown-item" href="{{ url_for('detail_audit', id=mission.audit_id) }}"><i class="fas fa-arrow-up-right-from-square me-2"></i>Ouvrir l'audit</a></li>{% endif %}
+                <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#editMissionModal{{ mission.id }}"><i class="fas fa-pen me-2"></i>Modifier</a></li>
+                <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#reprogrammerMissionModal{{ mission.id }}"><i class="fas fa-calendar-days me-2"></i>Reprogrammer</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item text-danger" href="#" onclick="openSupprimerMissionModal({{ mission.id }}); return false;"><i class="fas fa-trash me-2"></i>Supprimer</a></li>
+              </ul>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-secondary">
+      <i class="fas fa-calendar-plus fa-2x mb-3 opacity-50 d-block"></i>Aucune mission dans ce programme.
+      <div class="d-flex gap-2 justify-content-center mt-3">
+        {% if programme.methode_generation in ['auto_risques', 'hybride', 'risques'] %}<a href="{{ url_for('generer_missions_auto_programme', id=programme.id) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-wand-magic-sparkles me-1"></i>Générer depuis les risques</a>{% endif %}
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addMissionModal"><i class="fas fa-plus me-1"></i>Ajouter une mission</button>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ========== MODALS ========== -->
+
+<!-- Modal Ajouter Mission -->
+<div class="modal fade" id="addMissionModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: var(--primary-gradient); border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-plus-circle fa-lg" style="color: var(--fk-accent);"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Ajouter une mission</h5>
+                        <span class="small text-white opacity-75">{{ programme.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('ajouter_mission_programme', programme_id=programme.id) }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold small">TITRE *</label>
+                            <input type="text" class="form-control border-0 bg-light" name="titre" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">PRIORITÉ *</label>
+                            <select class="form-select border-0 bg-light" name="priorite" required>
+                                <option value="">Sélectionnez...</option>
+                                <option value="critique">🔴 Critique</option>
+                                <option value="elevee">🟠 Élevée</option>
+                                <option value="moyenne">🔵 Moyenne</option>
+                                <option value="faible">⚪ Faible</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">DESCRIPTION</label>
+                            <textarea class="form-control border-0 bg-light" name="description" rows="3"></textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">ANNÉE *</label>
+                            <select class="form-select border-0 bg-light" name="annee_prevue" required>
+                                {% for a in range(programme.annee_debut, programme.annee_fin + 1) %}
+                                <option value="{{ a }}">{{ a }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">TRIMESTRE</label>
+                            <select class="form-select border-0 bg-light" name="trimestre_prevue">
+                                <option value="">Non spécifié</option>
+                                <option value="1">T1</option>
+                                <option value="2">T2</option>
+                                <option value="3">T3</option>
+                                <option value="4">T4</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">DURÉE (jours)</label>
+                            <input type="number" class="form-control border-0 bg-light" name="duree_estimee" value="{{ programme.duree_moyenne_mission or 5 }}" min="1" max="90">
+                        </div>
+                        
+                        <!-- ============================================ -->
+                        <!-- SELECT DES RISQUES (VERSION NET)              -->
+                        <!-- ============================================ -->
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">RISQUE ASSOCIÉ</label>
+                            
+                            <!-- Filtre rapide -->
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" 
+                                    id="filtreCritiqueRisque" 
+                                    onchange="filtrerRisquesCritiques()">
+                                <label class="form-check-label small fw-medium text-danger" for="filtreCritiqueRisque">
+                                    <i class="fas fa-fire me-1"></i>
+                                    Afficher uniquement les risques critiques NET
+                                </label>
+                            </div>
+                            
+                            <select class="form-select border-0 bg-light" name="risque_id" id="selectRisque">
+                                <option value="">Aucun</option>
+                                {% for risque in risques_disponibles %}
+                                <option value="{{ risque.id }}"
+                                        data-niveau="{{ risque.niveau_net }}"
+                                        data-score="{{ risque.score_net }}"
+                                        {% set n_opt = cotation_normaliser(risque.niveau_net) %}
+                                        data-critique="{{ 'true' if n_opt == 'Critique' else 'false' }}"
+                                        {% if n_opt in ('Critique', 'Élevé', 'Moyen') %}style="font-weight: {{ 700 if n_opt == 'Critique' else 600 }}; color: {{ cot.hex(n_opt) }};"{% endif %}>
+                                    {{ risque.reference }} - {{ risque.intitule|truncate(40) }}
+                                    {% if risque.niveau_net != 'Non évalué' %}
+                                    [{{ risque.niveau_net }} - net {{ cot.fmt(risque.score_net) }}{% if risque.score_brut %} / brut {{ cot.fmt(risque.score_brut) }}{% endif %}]
+                                    {% endif %}
+                                    {% if risque.est_revaluation %}⚠️ N-1{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            
+                            <small class="d-block mt-2 text-muted">
+                                <i class="fas fa-info-circle me-1"></i>
+                                Le niveau affiché est le niveau <strong>NET</strong> (après maîtrise) de la campagne active
+                            </small>
+                            
+                            <!-- Aperçu du risque sélectionné -->
+                            <div id="risqueApercu" class="mt-3 p-3 rounded-2" 
+                                 style="background: #f8fafc; border: 1px solid #e2e8f0; display: none;">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <i class="fas fa-exclamation-triangle text-warning"></i>
+                                    <strong style="font-size: 0.85rem;">Risque sélectionné</strong>
+                                </div>
+                                <div id="risqueApercuContent" class="small"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">RESPONSABLE</label>
+                            <select class="form-select border-0 bg-light" name="responsable_id">
+                                <option value="">Non assigné</option>
+                                {% for user in utilisateurs %}
+                                <option value="{{ user.id }}">{{ user.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal" style="border-radius: 10px; background: #f8fafc; color: #334155;">Annuler</button>
+                    <button type="submit" class="btn w-100" style="border-radius: 10px; background: var(--accent-gradient); color: white;">Créer la mission</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modals détail, modification, reprogrammation, suppression pour chaque mission -->
+{% for mission in missions_data %}
+<div class="modal fade" id="missionModal{{ mission.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: {% if mission.priorite == 'critique' %}#b91c1c{% elif mission.priorite == 'elevee' %}#b45309{% elif mission.priorite == 'moyenne' %}#2563eb{% else %}#64748b{% endif %}; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-clipboard-check fa-lg" style="color: {% if mission.priorite == 'critique' %}#b91c1c{% elif mission.priorite == 'elevee' %}#b45309{% elif mission.priorite == 'moyenne' %}#2563eb{% else %}#64748b{% endif %};"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">{{ mission.reference }}</h5>
+                        <p class="mb-0 text-white opacity-75 small">{{ mission.titre }}</p>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row">
+                    <div class="col-md-8">
+                        <span class="small fw-semibold text-muted">DESCRIPTION</span>
+                        <div class="p-3 mt-2 rounded-2 bg-light">{{ mission.description or 'Aucune description fournie' }}</div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            <small class="text-muted">Priorité</small>
+                            <div><span class="badge" style="background: {% if mission.priorite == 'critique' %}#b91c1c{% elif mission.priorite == 'elevee' %}#b45309{% elif mission.priorite == 'moyenne' %}#2563eb{% else %}#64748b{% endif %}; color: white;">{{ mission.priorite|upper if mission.priorite else 'N/A' }}</span></div>
+                        </div>
+                        <div class="mb-3">
+                            <small class="text-muted">Statut</small>
+                            <div><span class="badge" style="background: {% if mission.statut == 'planifie' %}#64748b{% elif mission.statut == 'en_cours' %}#2563eb{% elif mission.statut == 'termine' %}#059669{% else %}#b45309{% endif %}; color: white;">{{ mission.statut|replace('_', ' ')|title if mission.statut else 'Non défini' }}</span></div>
+                        </div>
+                        <div class="mb-3">
+                            <small class="text-muted">Planification</small>
+                            <div>{{ mission.annee_prevue }}{% if mission.trimestre_prevue %} - T{{ mission.trimestre_prevue }}{% endif %}<br><small>Durée: {{ mission.duree_estimee or 0 }} jours</small></div>
+                        </div>
+                        {% if mission.responsable %}
+                        <div class="mb-3">
+                            <small class="text-muted">Responsable</small>
+                            <div><i class="fas fa-user-circle"></i> {{ mission.responsable.username }}</div>
+                        </div>
+                        {% endif %}
+                        {% if mission.audit_id %}
+                        <div class="p-3 rounded-2 bg-light">
+                            <i class="fas fa-link me-2"></i><a href="{{ url_for('detail_audit', id=mission.audit_id) }}">Audit associé</a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="button" class="btn w-100" data-bs-dismiss="modal" style="background: #f8fafc;">Fermer</button>
+                {% if not mission.audit_id and mission.statut == 'planifie' %}
+                <a href="{{ url_for('convertir_mission_audit', id=mission.id) }}" class="btn w-100 mt-2" style="background: #059669; color: white;">Convertir en audit</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editMissionModal{{ mission.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #b45309; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-edit fa-lg" style="color: #b45309;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Modifier la mission</h5>
+                        <span class="small text-white opacity-75">{{ mission.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('modifier_mission_audit', mission_id=mission.id) }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold small">TITRE *</label>
+                            <input type="text" class="form-control bg-light" name="titre" value="{{ mission.titre }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">PRIORITÉ *</label>
+                            <select class="form-select bg-light" name="priorite" required>
+                                <option value="critique" {% if mission.priorite == 'critique' %}selected{% endif %}>Critique</option>
+                                <option value="elevee" {% if mission.priorite == 'elevee' %}selected{% endif %}>Élevée</option>
+                                <option value="moyenne" {% if mission.priorite == 'moyenne' %}selected{% endif %}>Moyenne</option>
+                                <option value="faible" {% if mission.priorite == 'faible' %}selected{% endif %}>Faible</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">DESCRIPTION</label>
+                            <textarea class="form-control bg-light" name="description" rows="3">{{ mission.description or '' }}</textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">ANNÉE *</label>
+                            <select class="form-select bg-light" name="annee_prevue" required>
+                                {% for a in range(programme.annee_debut, programme.annee_fin + 1) %}
+                                <option value="{{ a }}" {% if a == mission.annee_prevue %}selected{% endif %}>{{ a }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">TRIMESTRE</label>
+                            <select class="form-select bg-light" name="trimestre_prevue">
+                                <option value="">Non spécifié</option>
+                                <option value="1" {% if mission.trimestre_prevue == 1 %}selected{% endif %}>T1</option>
+                                <option value="2" {% if mission.trimestre_prevue == 2 %}selected{% endif %}>T2</option>
+                                <option value="3" {% if mission.trimestre_prevue == 3 %}selected{% endif %}>T3</option>
+                                <option value="4" {% if mission.trimestre_prevue == 4 %}selected{% endif %}>T4</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">DURÉE (jours)</label>
+                            <input type="number" class="form-control bg-light" name="duree_estimee" value="{{ mission.duree_estimee or 5 }}" min="1" max="90">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">RISQUE</label>
+                            <select class="form-select bg-light" name="risque_id">
+                                <option value="">Aucun</option>
+                                {% for risque in risques_disponibles %}
+                                <option value="{{ risque.id }}" {% if mission.risque and mission.risque.id == risque.id %}selected{% endif %}>
+                                    {{ risque.reference }} - {{ risque.intitule|truncate(30) }}
+                                    {% if risque.niveau_net != 'Non évalué' %}[{{ risque.niveau_net }}]{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">RESPONSABLE</label>
+                            <select class="form-select bg-light" name="responsable_id">
+                                <option value="">Non assigné</option>
+                                {% for user in utilisateurs %}
+                                <option value="{{ user.id }}" {% if mission.responsable and mission.responsable.id == user.id %}selected{% endif %}>{{ user.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">STATUT</label>
+                            <select class="form-select bg-light" name="statut">
+                                <option value="planifie" {% if mission.statut == 'planifie' %}selected{% endif %}>Planifiée</option>
+                                <option value="en_cours" {% if mission.statut == 'en_cours' %}selected{% endif %}>En cours</option>
+                                <option value="termine" {% if mission.statut == 'termine' %}selected{% endif %}>Terminée</option>
+                                <option value="reporte" {% if mission.statut == 'reporte' %}selected{% endif %}>Reportée</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: #b45309; color: white;">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="reprogrammerMissionModal{{ mission.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: var(--primary-gradient); border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-calendar-alt fa-lg" style="color: var(--fk-accent);"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Reprogrammer</h5>
+                        <span class="small text-white opacity-75">{{ mission.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('reprogrammer_mission_audit', mission_id=mission.id) }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">NOUVELLE ANNÉE</label>
+                            <select class="form-select bg-light" name="nouvelle_annee">
+                                <option value="">Non modifié</option>
+                                {% for a in range(programme.annee_debut, programme.annee_fin + 1) %}
+                                <option value="{{ a }}" {% if a == mission.annee_prevue %}selected{% endif %}>{{ a }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">NOUVEAU TRIMESTRE</label>
+                            <select class="form-select bg-light" name="nouveau_trimestre">
+                                <option value="">Non modifié</option>
+                                <option value="1" {% if mission.trimestre_prevue == 1 %}selected{% endif %}>T1</option>
+                                <option value="2" {% if mission.trimestre_prevue == 2 %}selected{% endif %}>T2</option>
+                                <option value="3" {% if mission.trimestre_prevue == 3 %}selected{% endif %}>T3</option>
+                                <option value="4" {% if mission.trimestre_prevue == 4 %}selected{% endif %}>T4</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">DATE DE DÉBUT</label>
+                            <input type="date" class="form-control bg-light" name="nouvelle_date_debut" value="{{ mission.date_debut_prevue or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">DATE DE FIN</label>
+                            <input type="date" class="form-control bg-light" name="nouvelle_date_fin" value="{{ mission.date_fin_prevue or '' }}">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small">RAISON</label>
+                            <textarea class="form-control bg-light" name="raison" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: var(--accent-gradient); color: white;">Reprogrammer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="supprimerMissionModal{{ mission.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #b91c1c; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-trash fa-lg" style="color: #b91c1c;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Supprimer la mission</h5>
+                        <span class="small text-white opacity-75">{{ mission.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('supprimer_mission_audit', mission_id=mission.id) }}">
+                <div class="modal-body p-4">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Cette action est irréversible.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">RAISON *</label>
+                        <select class="form-select bg-light" name="raison" required>
+                            <option value="">Sélectionnez...</option>
+                            <option value="Mission annulée">Mission annulée</option>
+                            <option value="Planification modifiée">Planification modifiée</option>
+                            <option value="Mission en doublon">Mission en doublon</option>
+                            <option value="Autre">Autre</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">COMMENTAIRES</label>
+                        <textarea class="form-control bg-light" name="commentaires" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: #b91c1c; color: white;">Confirmer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Modal Modifier Programme -->
+{% for prog in [programme] %}
+<div class="modal fade" id="editProgrammeModal{{ prog.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: var(--primary-gradient); border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-edit fa-lg" style="color: var(--fk-accent);"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Modifier le programme</h5>
+                        <span class="small text-white opacity-75">{{ prog.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('modifier_programme_audit', id=prog.id) }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold small">NOM DU PROGRAMME *</label>
+                            <input type="text" class="form-control border-0 bg-light" name="nom" value="{{ prog.nom }}" required>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold small">DESCRIPTION</label>
+                            <textarea class="form-control border-0 bg-light" name="description" rows="3">{{ prog.description or '' }}</textarea>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">ANNÉE DÉBUT *</label>
+                            <input type="number" class="form-control border-0 bg-light" name="annee_debut" value="{{ prog.annee_debut }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">ANNÉE FIN *</label>
+                            <input type="number" class="form-control border-0 bg-light" name="annee_fin" value="{{ prog.annee_fin }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small">PÉRIODE</label>
+                            <select class="form-select border-0 bg-light" name="periode">
+                                <option value="annuelle" {% if prog.periode == 'annuelle' %}selected{% endif %}>Annuelle</option>
+                                <option value="semestrielle" {% if prog.periode == 'semestrielle' %}selected{% endif %}>Semestrielle</option>
+                                <option value="trimestrielle" {% if prog.periode == 'trimestrielle' %}selected{% endif %}>Trimestrielle</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">DURÉE MOYENNE MISSION (jours)</label>
+                            <input type="number" class="form-control border-0 bg-light" name="duree_moyenne_mission" value="{{ prog.duree_moyenne_mission or 5 }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">RESSOURCES DISPONIBLES (jours/homme/an)</label>
+                            <input type="number" class="form-control border-0 bg-light" name="ressources_disponibles" value="{{ prog.ressources_disponibles or '' }}">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal" style="border-radius: 10px; background: #f8fafc;">Annuler</button>
+                    <button type="submit" class="btn w-100" style="border-radius: 10px; background: var(--accent-gradient); color: white;">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Approuver Programme -->
+<div class="modal fade" id="approuverModal{{ prog.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #059669; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-check-circle fa-lg" style="color: #059669;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Approuver le programme</h5>
+                        <span class="small text-white opacity-75">{{ prog.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('approuver_programme_audit', id=prog.id) }}">
+                <div class="modal-body p-4">
+                    <div class="alert alert-success">
+                        <i class="fas fa-info-circle me-2"></i>Voulez-vous approuver ce programme d'audit ?
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">COMMENTAIRES (optionnel)</label>
+                        <textarea class="form-control bg-light" name="commentaires" rows="3" placeholder="Ajoutez un commentaire..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: #059669; color: white;">Confirmer l'approbation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Désapprouver Programme -->
+<div class="modal fade" id="desapprouverModal{{ prog.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #b45309; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-ban fa-lg" style="color: #b45309;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Désapprouver le programme</h5>
+                        <span class="small text-white opacity-75">{{ prog.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('desapprouver_programme_audit', id=prog.id) }}">
+                <div class="modal-body p-4">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Voulez-vous désapprouver ce programme d'audit ?
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">RAISON *</label>
+                        <textarea class="form-control bg-light" name="raison" rows="3" required placeholder="Indiquez la raison de la désapprobation..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: #b45309; color: white;">Confirmer la désapprobation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Archiver Programme -->
+<div class="modal fade" id="archiverModal{{ prog.id }}" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #64748b; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-archive fa-lg" style="color: #64748b;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Archiver le programme</h5>
+                        <span class="small text-white opacity-75">{{ prog.reference }}</span>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <form method="POST" action="{{ url_for('archiver_programme_audit', id=prog.id) }}">
+                <div class="modal-body p-4">
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Cette action est irréversible. Le programme ne sera plus visible dans la liste active.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">RAISON DE L'ARCHIVAGE</label>
+                        <textarea class="form-control bg-light" name="raison_archivage" rows="3" placeholder="Indiquez la raison de l'archivage..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn w-100" style="background: #64748b; color: white;">Archiver</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Modal Suppression Bloc -->
+<div class="modal fade" id="supprimerBlocModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0" style="border-radius: 20px;">
+            <div class="p-4" style="background: #b91c1c; border-radius: 20px 20px 0 0;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-white p-2"><i class="fas fa-trash-alt fa-lg" style="color: #b91c1c;"></i></div>
+                    <div>
+                        <h5 class="fw-bold text-white mb-1">Supprimer les missions sélectionnées</h5>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <div class="modal-body p-4">
+                <div class="alert alert-warning" id="selectedCountMessage">0 mission(s) sélectionnée(s)</div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">RAISON</label>
+                    <select class="form-select bg-light" id="blocRaison">
+                        <option value="Missions annulées">Missions annulées</option>
+                        <option value="Changement de planning">Changement de planning</option>
+                        <option value="Missions en doublon">Missions en doublon</option>
+                        <option value="Autre">Autre</option>
+                    </select>
+                </div>
+                <div id="autreRaisonContainer" style="display: none;">
+                    <input type="text" class="form-control bg-light mt-2" id="autreRaison" placeholder="Précisez la raison...">
+                </div>
+            </div>
+            <div class="modal-footer border-0 p-4 pt-0">
+                <button type="button" class="btn w-100 mb-2" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn w-100" id="confirmBlocDelete" style="background: #b91c1c; color: white;">Supprimer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+// ============================================
+// VARIABLES GLOBALES
+// ============================================
+let selectedMissions = new Set();
+let missionsData = {{ missions_data|tojson|safe }};
+
+// ============================================
+// NETTOYAGE DES MODALS
+// ============================================
+function cleanupModals() {
+    document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+    document.body.classList.remove('modal-open');
+}
+
+// ============================================
+// OUVERTURE DES MODALS
+// ============================================
+function openApproveModal(id) { cleanupModals(); new bootstrap.Modal(document.getElementById('approuverModal' + id)).show(); }
+function openDesapprouverModal(id) { cleanupModals(); new bootstrap.Modal(document.getElementById('desapprouverModal' + id)).show(); }
+function openArchiveModal(id) { cleanupModals(); new bootstrap.Modal(document.getElementById('archiverModal' + id)).show(); }
+function openEditModal(id) { cleanupModals(); new bootstrap.Modal(document.getElementById('editProgrammeModal' + id)).show(); }
+function openSupprimerMissionModal(id) { cleanupModals(); new bootstrap.Modal(document.getElementById('supprimerMissionModal' + id)).show(); }
+
+// ============================================
+// ACTIONS PROGRAMME
+// ============================================
+function dupliquerProgramme(id) {
+    if (confirm('Dupliquer ce programme ?')) {
+        fetch(`/programme-audit/${id}/dupliquer`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => { if (data.success) window.location.href = `/programme-audit/${data.id}`; });
+    }
+}
+
+function regenererMissions(id) { 
+    if (confirm('Régénérer les missions ?')) 
+        window.location.href = `/programme-audit/${id}/generer-auto`; 
+}
+
+// ============================================
+// SÉLECTION DES MISSIONS
+// ============================================
+function toggleMissionSelection(id, cb) { 
+    cb.checked ? selectedMissions.add(id) : selectedMissions.delete(id); 
+    updateSelectionUI(); 
+}
+
+function toggleAllMissions() { 
+    let checked = document.getElementById('selectAllMissions').checked; 
+    document.querySelectorAll('.mission-checkbox').forEach(cb => { 
+        cb.checked = checked; 
+        let id = parseInt(cb.value); 
+        checked ? selectedMissions.add(id) : selectedMissions.delete(id); 
+    }); 
+    updateSelectionUI(); 
+}
+
+function updateSelectionUI() { 
+    let count = selectedMissions.size; 
+    let bar = document.getElementById('selectionBar'); 
+    if (count > 0) { 
+        bar.classList.remove('d-none'); 
+        bar.classList.add('d-flex'); 
+        document.getElementById('selectedCount').textContent = count; 
+    } else { 
+        bar.classList.add('d-none'); 
+        bar.classList.remove('d-flex'); 
+    } 
+    let selectAll = document.getElementById('selectAllMissions'); 
+    if (selectAll) { 
+        let total = document.querySelectorAll('.mission-checkbox').length; 
+        selectAll.checked = (count === total && total > 0); 
+        selectAll.indeterminate = (count > 0 && count < total); 
+    } 
+}
+
+function deselectAll() { 
+    document.querySelectorAll('.mission-checkbox').forEach(cb => cb.checked = false); 
+    if (document.getElementById('selectAllMissions')) 
+        document.getElementById('selectAllMissions').checked = false; 
+    selectedMissions.clear(); 
+    updateSelectionUI(); 
+}
+
+// ============================================
+// SUPPRESSION EN BLOC
+// ============================================
+function preparerSuppressionBloc() {
+    if (selectedMissions.size === 0) return;
+    document.getElementById('selectedCountMessage').innerHTML = 
+        `<i class="fas fa-exclamation-triangle me-2"></i>${selectedMissions.size} mission(s) sélectionnée(s)`;
+    new bootstrap.Modal(document.getElementById('supprimerBlocModal')).show();
+}
+
+document.getElementById('blocRaison')?.addEventListener('change', function() { 
+    document.getElementById('autreRaisonContainer').style.display = this.value === 'Autre' ? 'block' : 'none'; 
+});
+
+document.getElementById('confirmBlocDelete')?.addEventListener('click', function() {
+    let raison = document.getElementById('blocRaison').value;
+    if (raison === 'Autre') raison = document.getElementById('autreRaison').value;
+    if (!raison) { alert('Veuillez préciser la raison'); return; }
+    fetch(`/programme-audit/{{ programme.id }}/missions/supprimer-bloc`, { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ mission_ids: Array.from(selectedMissions), raison: raison }) 
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) location.reload(); else alert(data.message); });
+});
+
+// ============================================
+// FILTRE DES RISQUES CRITIQUES NET
+// ============================================
+function filtrerRisquesCritiques() {
+    const filtre = document.getElementById('filtreCritiqueRisque').checked;
+    const select = document.getElementById('selectRisque');
+    const options = select.querySelectorAll('option');
+    
+    options.forEach(opt => {
+        if (opt.value === '') return; // Garder "Aucun"
+        const estCritique = opt.dataset.critique === 'true';
+        opt.style.display = (!filtre || estCritique) ? '' : 'none';
+    });
+    
+    // Reset si l'option sélectionnée est cachée
+    if (select.selectedOptions[0] && select.selectedOptions[0].style.display === 'none') {
+        select.value = '';
+    }
+}
+
+// ============================================
+// APERÇU DU RISQUE SÉLECTIONNÉ
+// ============================================
+document.getElementById('selectRisque')?.addEventListener('change', function() {
+    const option = this.selectedOptions[0];
+    const apercu = document.getElementById('risqueApercu');
+    const contenu = document.getElementById('risqueApercuContent');
+    
+    if (!option.value) {
+        apercu.style.display = 'none';
+        return;
+    }
+    
+    const niveau = option.dataset.niveau || 'Non évalué';
+    const score = option.dataset.score || '0';
+    
+    let couleur = '#10b981';
+    let icone = 'fa-shield-alt';
+    if (niveau.toLowerCase().includes('critique')) {
+        couleur = '#dc2626'; icone = 'fa-fire';
+    } else if (niveau.toLowerCase().includes('élevé') || niveau.toLowerCase().includes('eleve')) {
+        couleur = '#ea580c'; icone = 'fa-exclamation-triangle';
+    } else if (niveau.toLowerCase().includes('moyen')) {
+        couleur = '#f59e0b'; icone = 'fa-exclamation-circle';
+    }
+    
+    contenu.innerHTML = `
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge" style="background: ${couleur}; color: white;">
+                <i class="fas ${icone} me-1"></i>${niveau}
+            </span>
+            <span class="text-muted">Score NET : <strong style="color: ${couleur};">${score}</strong></span>
+        </div>
+    `;
+    apercu.style.display = 'block';
+});
+
+// ============================================
+// GRAPHIQUE PRIORITÉ + INITIALISATION
+// ============================================
+document.addEventListener('DOMContentLoaded', function() {
+    cleanupModals();
+    
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+    document.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(el => new bootstrap.Dropdown(el));
+    
+    const ctx = document.getElementById('prioriteChart');
+    if (ctx) {
+        const counts = { critique: 0, elevee: 0, moyenne: 0, faible: 0 };
+        missionsData.forEach(m => { if (m.priorite && counts[m.priorite] !== undefined) counts[m.priorite]++; });
+        
+        if (Object.values(counts).some(c => c > 0)) {
+            const labels = [], data = [], colors = [];
+            const map = { 
+                critique: { label: 'Critique', color: '#b91c1c' }, 
+                elevee: { label: 'Élevée', color: '#b45309' }, 
+                moyenne: { label: 'Moyenne', color: '#2563eb' }, 
+                faible: { label: 'Faible', color: '#64748b' } 
+            };
+            
+            Object.entries(counts).forEach(([k, v]) => { 
+                if (v > 0) { 
+                    labels.push(map[k].label); 
+                    data.push(v); 
+                    colors.push(map[k].color); 
+                } 
+            });
+            
+            new Chart(ctx, { 
+                type: 'doughnut', 
+                data: { 
+                    labels: labels, 
+                    datasets: [{ 
+                        data: data, 
+                        backgroundColor: colors, 
+                        borderWidth: 2, 
+                        borderColor: '#fff' 
+                    }] 
+                }, 
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    cutout: '60%' 
+                } 
+            });
+        }
+    }
+});
+</script>
+{% endblock %}

@@ -707,167 +707,84 @@ def liste_plans_action():
     # ============================================
     # 5. RÉCUPÉRER TOUS LES PLANS POUR LES STATISTIQUES GLOBALES
     # ============================================
-    tous_plans_query = get_client_filter(PlanAction)
-    # sans les plans des risques (voir plus haut)
-    tous_plans = [p for p in tous_plans_query.all() if p.audit_id is not None or p.risque_id is None]
-    
-    # ============================================
-    # 6. CALCULER LES STATISTIQUES GLOBALES
-    # ============================================
+    # Liste découpée en pages (egalyx/pagination.py) : les compteurs sont calculés par la base,
+    # seule la page affichée est chargée (avant : tous les plans, puis tri en mémoire).
+    from sqlalchemy import case, func
+    from egalyx.pagination import paginer
+    aujourdhui = _aujourdhui()
+    base = get_client_filter(PlanAction).filter(or_(PlanAction.audit_id.isnot(None), PlanAction.risque_id.is_(None)))
+    compte = lambda q: q.order_by(None).count()  # noqa: E731
+    par_statut = dict(base.order_by(None).with_entities(PlanAction.statut, func.count(PlanAction.id)).group_by(PlanAction.statut).all())
     stats_globales = {
-        'total': len(tous_plans),
-        'audit': len([p for p in tous_plans if p.audit_id is not None]),
-        'risque': len([p for p in tous_plans if p.risque_id is not None]),
-        'independant': len([p for p in tous_plans if p.audit_id is None and p.risque_id is None]),
-        'en_attente': len([p for p in tous_plans if p.statut == 'en_attente']),
-        'en_cours': len([p for p in tous_plans if p.statut == 'en_cours']),
-        'termines': len([p for p in tous_plans if p.statut == 'termine']),
-        'suspendus': len([p for p in tous_plans if p.statut == 'suspendu']),
-        'annules': len([p for p in tous_plans if p.statut == 'annule']),
-        'urgences': 0,
-        'en_retard': 0,
-        'moyenne_realisation': 0
+        'total': compte(base),
+        'audit': compte(base.filter(PlanAction.audit_id.isnot(None))),
+        'risque': 0,
+        'independant': compte(base.filter(PlanAction.audit_id.is_(None), PlanAction.risque_id.is_(None))),
+        'en_attente': par_statut.get('en_attente', 0), 'en_cours': par_statut.get('en_cours', 0),
+        'termines': par_statut.get('termine', 0), 'suspendus': par_statut.get('suspendu', 0), 'annules': par_statut.get('annule', 0),
+        'urgences': 0, 'en_retard': 0, 'moyenne_realisation': 0,
     }
-    
-    # ============================================
-    # 7. APPLIQUER LES FILTRES POUR LA LISTE AFFICHÉE
-    # ============================================
-    query = get_client_filter(PlanAction)
-    
-    # IMPORTANT: Charger les sous-actions pour éviter les problèmes N+1
-    query = query.options(joinedload(PlanAction.sous_actions))
-    
-    # Appliquer le filtre par type
+
+    # Filtres de la liste affichée
+    query = base
     if type_filtre == 'audit':
         query = query.filter(PlanAction.audit_id.isnot(None))
-        _journal(f"   📋 Filtre: Plans d'audit uniquement")
-    elif type_filtre == 'risque':
-        query = query.filter(PlanAction.risque_id.isnot(None))
-        _journal(f"   📋 Filtre: Plans de risque uniquement")
     elif type_filtre == 'independant':
-        query = query.filter(
-            PlanAction.audit_id.is_(None),
-            PlanAction.risque_id.is_(None)
-        )
-        _journal(f"   📋 Filtre: Plans indépendants uniquement")
-    else:
-        query = query.filter(or_(PlanAction.audit_id.isnot(None), PlanAction.risque_id.is_(None)))
-        _journal(f"   📋 Filtre: plans d'audit et indépendants")
-    
-    # Appliquer le filtre par statut
+        query = query.filter(PlanAction.audit_id.is_(None), PlanAction.risque_id.is_(None))
     if filtre_statut != 'tous':
         query = query.filter(PlanAction.statut == filtre_statut)
-        _journal(f"   📋 Statut: {filtre_statut}")
-    
-    # Récupérer les plans filtrés
-    plans_action = query.all()
-    
-    # ============================================
-    # 8. VÉRIFIER L'ACCÈS POUR CHAQUE PLAN ET PRÉPARER LES DONNÉES
-    # ============================================
+
+    # Indicateurs de la sélection (en base)
+    stats_globales['en_retard'] = compte(query.filter(PlanAction.date_fin_prevue < aujourdhui))
+    stats_globales['urgences'] = compte(query.filter(PlanAction.date_fin_prevue >= aujourdhui,
+                                                     PlanAction.date_fin_prevue <= aujourdhui + timedelta(days=7)))
+    moyenne = query.order_by(None).with_entities(func.avg(PlanAction.pourcentage_realisation)).scalar()
+    stats_globales['moyenne_realisation'] = round(moyenne or 0)
+
+    # Tri (en base)
+    en_retard = PlanAction.date_fin_prevue < aujourdhui
+    urgent = PlanAction.date_fin_prevue <= aujourdhui + timedelta(days=7)
+    a_suivre = PlanAction.date_fin_prevue <= aujourdhui + timedelta(days=30)
+    ordres = {
+        'urgence': [case((PlanAction.date_fin_prevue.is_(None), 4), (en_retard, 0), (urgent, 1), (a_suivre, 2), else_=3),
+                    PlanAction.date_fin_prevue.asc()],
+        'realisation_asc': [PlanAction.pourcentage_realisation.asc()],
+        'realisation_desc': [PlanAction.pourcentage_realisation.desc()],
+        'date_asc': [PlanAction.date_fin_prevue.asc()],
+        'date_desc': [PlanAction.date_fin_prevue.desc()],
+        'titre_asc': [PlanAction.nom.asc()],
+        'titre_desc': [PlanAction.nom.desc()],
+    }
+    query = query.order_by(*(ordres.get(tri) or ordres['date_desc']), PlanAction.id.desc())
+    page = paginer(query.options(joinedload(PlanAction.sous_actions)))
+
+    # Données affichées : seulement les plans de la page
     accessible_plans = []
-    aujourdhui = datetime.now().date()
-    total_realisation = 0
-    
-    for plan in plans_action:
-        if check_client_access(plan):
-            # Créer un dictionnaire avec les données du plan
-            plan_data = {
-                'obj': plan,
-                'type_plan': 'audit' if plan.audit_id else 'risque' if plan.risque_id else 'independant',
-                'jours_restants': None,
-                'etat_delai': 'non_defini',
-                'jours_retard': 0,
-                'pourcentage_global': 0,
-                'source': None
-            }
-            
-            # Récupérer la source (audit ou risque)
-            if plan.audit_id:
-                plan_data['source'] = get_client_filter(Audit).filter_by(id=plan.audit_id).first()
-            elif plan.risque_id:
-                plan_data['source'] = get_client_filter(Risque).filter_by(id=plan.risque_id).first()
-            
-            # Calculer les jours restants par rapport à la date de fin prévue
-            if plan.date_fin_prevue:
-                jours_restants = (plan.date_fin_prevue - aujourdhui).days
-                plan_data['jours_restants'] = jours_restants
-                
-                if jours_restants < 0:
-                    plan_data['etat_delai'] = 'retarde'
-                    plan_data['jours_retard'] = abs(jours_restants)
-                    stats_globales['en_retard'] += 1
-                elif jours_restants <= 7:
-                    plan_data['etat_delai'] = 'urgence'
-                    stats_globales['urgences'] += 1
-                elif jours_restants <= 30:
-                    plan_data['etat_delai'] = 'a_suivre'
-                else:
-                    plan_data['etat_delai'] = 'ok'
+    audits = {a.id: a for a in get_client_filter(Audit).filter(Audit.id.in_({p.audit_id for p in page.items if p.audit_id})).all()} \
+        if any(p.audit_id for p in page.items) else {}
+    for plan in page.items:
+        plan_data = {'obj': plan, 'type_plan': 'audit' if plan.audit_id else 'risque' if plan.risque_id else 'independant',
+                     'jours_restants': None, 'etat_delai': 'pas_de_date', 'jours_retard': 0,
+                     'pourcentage_global': plan.pourcentage_realisation or 0, 'source': audits.get(plan.audit_id)}
+        if plan.date_fin_prevue:
+            jours = (plan.date_fin_prevue - aujourdhui).days
+            plan_data['jours_restants'] = jours
+            if jours < 0:
+                plan_data['etat_delai'], plan_data['jours_retard'] = 'retarde', -jours
+            elif jours <= 7:
+                plan_data['etat_delai'] = 'urgence'
+            elif jours <= 30:
+                plan_data['etat_delai'] = 'a_suivre'
             else:
-                plan_data['etat_delai'] = 'pas_de_date'
-            
-            # Calculer la progression à partir des sous-actions
-            if hasattr(plan, 'sous_actions') and plan.sous_actions:
-                total_sous_actions = len(plan.sous_actions)
-                if total_sous_actions > 0:
-                    sous_actions_terminees = len([sa for sa in plan.sous_actions 
-                                                 if sa.statut == 'termine'])
-                    plan_data['pourcentage_global'] = round((sous_actions_terminees / total_sous_actions) * 100)
-                    plan_data['sous_actions_terminees'] = sous_actions_terminees
-                    plan_data['total_sous_actions'] = total_sous_actions
-                else:
-                    plan_data['pourcentage_global'] = 0
-                    plan_data['sous_actions_terminees'] = 0
-                    plan_data['total_sous_actions'] = 0
-            else:
-                # Fallback sur le pourcentage stocké
-                plan_data['pourcentage_global'] = getattr(plan, 'pourcentage_realisation', 0) or 0
-                plan_data['sous_actions_terminees'] = 0
-                plan_data['total_sous_actions'] = 0
-            
-            total_realisation += plan_data['pourcentage_global']
-            accessible_plans.append(plan_data)
-    
-    # Calculer la moyenne de réalisation pour les plans affichés
-    if accessible_plans:
-        stats_globales['moyenne_realisation'] = round(total_realisation / len(accessible_plans))
-    
-    # ============================================
-    # 9. APPLIQUER LE TRI
-    # ============================================
-    if tri == 'urgence':
-        accessible_plans.sort(key=lambda p: (
-            0 if p['etat_delai'] == 'retarde' else 
-            1 if p['etat_delai'] == 'urgence' else 
-            2 if p['etat_delai'] == 'a_suivre' else 3,
-            p['obj'].date_fin_prevue or datetime.max.date()
-        ))
-    elif tri == 'realisation_asc':
-        accessible_plans.sort(key=lambda p: p['pourcentage_global'])
-    elif tri == 'realisation_desc':
-        accessible_plans.sort(key=lambda p: p['pourcentage_global'], reverse=True)
-    elif tri == 'date_asc':
-        accessible_plans.sort(key=lambda p: p['obj'].date_fin_prevue or datetime.min.date())
-    elif tri == 'date_desc':
-        accessible_plans.sort(key=lambda p: p['obj'].date_fin_prevue or datetime.min.date(), reverse=True)
-    elif tri == 'titre_asc':
-        accessible_plans.sort(key=lambda p: p['obj'].titre or '')
-    elif tri == 'titre_desc':
-        accessible_plans.sort(key=lambda p: p['obj'].titre or '', reverse=True)
-    
-    # ============================================
-    # 10. DEBUG : Afficher ce qu'on a trouvé
-    # ============================================
-    _journal(f"\n📊 RÉSULTATS:")
-    _journal(f"   Total plans en base: {len(plans_action)}")
-    _journal(f"   Plans accessibles: {len(accessible_plans)}")
-    _journal(f"   Plans audit: {len([p for p in accessible_plans if p['type_plan'] == 'audit'])}")
-    _journal(f"   Plans risque: {len([p for p in accessible_plans if p['type_plan'] == 'risque'])}")
-    _journal(f"   Plans indépendants: {len([p for p in accessible_plans if p['type_plan'] == 'independant'])}")
-    
+                plan_data['etat_delai'] = 'ok'
+        sas = list(plan.sous_actions or [])
+        plan_data['total_sous_actions'] = len(sas)
+        plan_data['sous_actions_terminees'] = sum(1 for sa in sas if sa.statut == 'termine')
+        accessible_plans.append(plan_data)
+
     return render_template('audit/plans_action.html', 
                          plans_action=accessible_plans,
+                         page=page,
                          stats=stats_globales,
                          type_filtre=type_filtre,
                          filtre_statut=filtre_statut,
@@ -996,7 +913,7 @@ def rapports_audit():
 @login_required
 def api_statistiques_audit_globales():
     """API pour les statistiques globales des audits"""
-    audits = Audit.query.all()
+    audits = get_client_filter(Audit).all()   # cloisonnement par organisation
     
     stats = {
         'total_audits': len(audits),
@@ -1007,7 +924,7 @@ def api_statistiques_audit_globales():
         'total_plans_action': sum(len(a.plans_action) for a in audits),
         'plans_action_en_retard': len([
             p for a in audits for p in a.plans_action 
-            if p.date_fin_prevue and p.date_fin_prevue < datetime.now().date() and p.statut != 'termine'
+            if p.date_fin_prevue and p.date_fin_prevue < _aujourdhui() and p.statut != 'termine'
         ])
     }
     
@@ -1068,6 +985,8 @@ def nouvelle_constatation(audit_id):
             conclusion=conclusion,
             commentaires=commentaires,
             recommandations_immediates=request.form.get('recommandations_immediates', '').strip(),
+            critere=request.form.get('critere', '').strip() or None,          # 5 C : critère (règle attendue)
+            consequence=request.form.get('consequence', '').strip() or None,  # 5 C : conséquence (risque, impact)
             statut='a_analyser',
             audit_id=audit_id,
             # 🔥 CORRECTION : Les IDs sont maintenant bien récupérés
@@ -1571,7 +1490,10 @@ def export_rapport_audit_pdf(audit_id):
     
     # Créer le PDF en mémoire
     buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    # A4 ; cartouche qualité de l'organisation en haut de chaque page s'il est activé (egalyx/cartouche_qualite.py)
+    from egalyx.cartouche_qualite import document_pdf
+    from egalyx.pdf_tableaux import tableau_pdf
+    doc = document_pdf(buffer, audit.client_id, audit, title=f"Rapport d'audit {audit.reference}")
     story = []
     styles = getSampleStyleSheet()
     
@@ -1600,7 +1522,7 @@ def export_rapport_audit_pdf(audit_id):
         ['Score global', f"{audit.score_global if hasattr(audit, 'score_global') else 0}/100"],
     ]
     
-    info_table = Table(info_data, colWidths=[2*inch, 4*inch])
+    info_table = tableau_pdf(info_data, colWidths=[2*inch, 4*inch])
     info_table.setStyle(TableStyle([
         ('GRID', (0,0), (-1,-1), 1, colors.black),
         ('BACKGROUND', (0,0), (0,-1), colors.lightgrey),
@@ -1622,7 +1544,7 @@ def export_rapport_audit_pdf(audit_id):
                 fichier.created_at.strftime('%d/%m/%Y') if fichier.created_at else 'N/A'
             ])
         
-        fichiers_table = Table(fichiers_data, colWidths=[2*inch, 0.8*inch, 0.8*inch, 1.5*inch, 1*inch])
+        fichiers_table = tableau_pdf(fichiers_data, colWidths=[2*inch, 0.8*inch, 0.8*inch, 1.5*inch, 1*inch])
         fichiers_table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 1, colors.black),
             ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
@@ -1643,7 +1565,7 @@ def export_rapport_audit_pdf(audit_id):
                 constat.statut
             ])
         
-        constat_table = Table(constat_data, colWidths=[0.5*inch, 2.5*inch, inch, inch, inch])
+        constat_table = tableau_pdf(constat_data, colWidths=[0.5*inch, 2.5*inch, inch, inch, inch])
         constat_table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 1, colors.black),
             ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
@@ -1657,17 +1579,19 @@ def export_rapport_audit_pdf(audit_id):
     # Recommandations
     story.append(Paragraph("Recommandations", styles['Heading2']))
     if audit.recommandations:
-        reco_data = [['Réf.', 'Description', 'Priorité', 'Statut', 'Avancement']]
+        from egalyx.appreciation_reco import libelle as _lib_appreciation
+        reco_data = [['Réf.', 'Description', 'Priorité', 'Statut', 'Avancement', 'Appréciation']]
         for reco in audit.recommandations:
             reco_data.append([
                 reco.reference,
-                reco.description[:80] + '...' if len(reco.description) > 80 else reco.description,
+                reco.description[:70] + '...' if len(reco.description) > 70 else reco.description,
                 reco.score_priorite,
                 reco.statut,
-                f"{reco.taux_avancement}%"
+                f"{reco.taux_avancement}%",
+                _lib_appreciation(getattr(reco, 'appreciation', None)) or '—'
             ])
         
-        reco_table = Table(reco_data, colWidths=[0.5*inch, 3*inch, 0.7*inch, inch, inch])
+        reco_table = tableau_pdf(reco_data, colWidths=[0.5*inch, 2.5*inch, 0.6*inch, 0.8*inch, 0.8*inch, 1.2*inch])
         reco_table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 1, colors.black),
             ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
@@ -1716,6 +1640,11 @@ def export_rapport_audit_word(audit_id):
     
     # Créer un nouveau document Word
     doc = Document()
+    from egalyx.identite import presentation_rapport
+    from egalyx.rapport_word import preparer_document
+    preparer_document(doc, presentation_rapport(audit.client_id))   # logo, nom, mention, couleur, pied de page du client
+    from egalyx.cartouche_qualite import cartouche_word
+    cartouche_word(doc, audit.client_id, audit)     # cartouche qualité en haut de chaque page, s'il est activé
     
     # Définir les styles
     styles = doc.styles
@@ -2551,10 +2480,9 @@ def api_mettre_a_jour_progression_feuille(feuille_id):
             return jsonify({'success': False, 'error': 'Progression doit être entre 0 et 100'}), 400
         
         # Mettre à jour la progression
-        if not feuille.contenu:
-            feuille.contenu = {}
-        
-        feuille.contenu['progression'] = progression
+        contenu = dict(feuille.contenu) if isinstance(feuille.contenu, dict) else {}
+        contenu['progression'] = progression
+        feuille.contenu = contenu          # nouvel objet : sinon la colonne JSON n'est pas enregistrée
         feuille.updated_at = datetime.utcnow()
         db.session.commit()
         
@@ -2654,16 +2582,14 @@ def api_calculer_progression_reelle(feuille_id):
     """Calculer la progression réelle basée sur les tests"""
     feuille = get_client_object_or_404(FeuilleTravail, feuille_id)
     
-    tests = TestControleFeuille.query.filter_by(feuille_travail_id=feuille_id).all()
-    if tests:
-        conformes = len([t for t in tests if t.resultat == 'conforme'])
-        progression = round((conformes / len(tests)) * 100)
-        feuille.contenu = feuille.contenu or {}
-        feuille.contenu['progression'] = progression
+    # tests réalisés, quel que soit leur résultat (règle unique : FeuilleTravail.progression)
+    progression = feuille.progression
+    if feuille.tests:
+        contenu = dict(feuille.contenu or {})
+        contenu['progression'] = progression
+        feuille.contenu = contenu
         feuille.updated_at = datetime.utcnow()
         db.session.commit()
-    else:
-        progression = feuille.progression
     
     return jsonify({'success': True, 'progression': progression})
 
@@ -3073,13 +2999,13 @@ def api_modifier_erreur_test(erreur_id):
         # Si l'état passe à 'corrigee' ou 'fermee', on peut automatiquement marquer la correction comme effectuée
         if data['etat'] in ['corrigee', 'fermee'] and not erreur.correction_effectuee:
             erreur.correction_effectuee = True
-            erreur.date_correction = datetime.utcnow().date()
+            erreur.date_correction = _aujourdhui()
     if 'correction_proposee' in data:
         erreur.correction_proposee = data['correction_proposee']
     if 'correction_effectuee' in data:
         erreur.correction_effectuee = data['correction_effectuee']
         if data['correction_effectuee'] and not erreur.date_correction:
-            erreur.date_correction = datetime.utcnow().date()
+            erreur.date_correction = _aujourdhui()
     if 'date_correction' in data:
         erreur.date_correction = datetime.strptime(data['date_correction'], '%Y-%m-%d').date() if data['date_correction'] else None
     if 'responsable_correction_id' in data:
@@ -5120,7 +5046,7 @@ def dashboard_audit_global():
     # ============================================
     # 4. RÉCUPÉRATION DES TÂCHES À VENIR
     # ============================================
-    aujourdhui = datetime.utcnow().date()
+    aujourdhui = _aujourdhui()
     sept_jours = aujourdhui + timedelta(days=7)
     
     echeances_proches = []
@@ -5354,7 +5280,7 @@ def dashboard_audit_global_complet():
                 'priorite': rec.score_priorite or 0,
                 'est_en_retard': (
                     rec.date_echeance 
-                    and rec.date_echeance < datetime.utcnow().date() 
+                    and rec.date_echeance < _aujourdhui() 
                     and rec.statut != 'termine'
                 )
             })
@@ -5401,7 +5327,7 @@ def dashboard_audit_global_complet():
     # ============================================
     # ✅ ÉCHÉANCES ET RETARDS
     # ============================================
-    aujourdhui = datetime.utcnow().date()
+    aujourdhui = _aujourdhui()
     sept_jours = aujourdhui + timedelta(days=7)
     
     echeances_proches = []
@@ -7456,7 +7382,7 @@ def simuler_retard(programme_id):
         if jours_retard <= 0 or jours_retard > 365:
             return jsonify({'success': False, 'message': 'Le nombre de jours doit être entre 1 et 365'}), 400
         
-        date_limite = datetime.now().date() - timedelta(days=jours_retard)
+        date_limite = _aujourdhui() - timedelta(days=jours_retard)
         
         alertes_generes = 0
         missions_retard = []
@@ -7715,7 +7641,7 @@ def chrono_statut(mid):
         mission.statut = statut
         
         # Gestion automatique des dates
-        aujourdhui = datetime.now().date()
+        aujourdhui = _aujourdhui()
         
         if statut == 'termine':
             mission.progression = 100
@@ -8220,7 +8146,7 @@ def convertir_mission_audit(id):
             titre=mission.titre,
             description=mission.description,
             type_audit='interne',
-            date_debut_prevue=mission.date_debut_prevue or datetime.now().date(),
+            date_debut_prevue=mission.date_debut_prevue or _aujourdhui(),
             date_fin_prevue=mission.date_fin_prevue,
             statut='planifie',
             sous_statut='planification',
@@ -8237,7 +8163,7 @@ def convertir_mission_audit(id):
         # Lier l'audit à la mission
         mission.audit_id = audit.id
         mission.statut = 'en_cours'
-        mission.date_debut_reelle = datetime.now().date()
+        mission.date_debut_reelle = _aujourdhui()
         
         # Lier l'audit au risque
         if mission.risque_id:
@@ -8760,7 +8686,7 @@ def approuver_programme_audit(id):
             request.form.get('date_approbation', datetime.now().strftime('%Y-%m-%d')), 
             '%Y-%m-%d'
         ).date()
-        programme.date_mise_en_oeuvre = datetime.now().date()
+        programme.date_mise_en_oeuvre = _aujourdhui()
         programme.updated_at = datetime.now()
         
         db.session.commit()
@@ -8825,7 +8751,8 @@ def matrice_maturite_audit(audit_id):
 @login_required
 def api_statistiques_temps_reel(audit_id):
     """API pour les statistiques en temps réel"""
-    audit = Audit.query.get_or_404(audit_id)
+    from models import STATUTS_REALISES
+    audit = get_client_object_or_404(Audit, audit_id)   # cloisonnement : un audit d'une autre organisation renvoie 404
     
     data = {
         'progression_globale': audit.progression_globale,
@@ -8833,11 +8760,12 @@ def api_statistiques_temps_reel(audit_id):
         'score_global': audit.score_global,
         'couleur_progression': audit.get_couleur_progression(),
         'constatations_total': len(audit.constatations),
+        'taux_traitement_constats': audit.taux_traitement_constats,
         'constatations_closes': len([c for c in audit.constatations if c.statut == 'clos']),
         'recommandations_total': len(audit.recommandations),
-        'recommandations_terminees': len([r for r in audit.recommandations if r.statut == 'termine']),
+        'recommandations_terminees': len([r for r in audit.recommandations if (r.statut or '') in STATUTS_REALISES]),
         'plans_action_total': len(audit.plans_action),
-        'plans_action_termines': len([p for p in audit.plans_action if p.statut == 'termine']),
+        'plans_action_termines': len([p for p in audit.plans_action if (p.statut or '') in STATUTS_REALISES]),
         'plans_en_retard': len([p for p in audit.plans_action if p.est_en_retard]),
         'derniere_maj': audit.updated_at.isoformat() if audit.updated_at else None
     }
@@ -8856,11 +8784,15 @@ def export_rapport_audit_complet(audit_id):
     from reportlab.lib import colors
     from io import BytesIO
     
-    audit = Audit.query.get_or_404(audit_id)
+    # audit de l'organisation de l'utilisateur uniquement (avant : tout audit, quelle que soit l'organisation)
+    audit = get_client_object_or_404(Audit, audit_id)
     
     # Créer le PDF en mémoire
     buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    # A4 ; cartouche qualité de l'organisation en haut de chaque page s'il est activé (egalyx/cartouche_qualite.py)
+    from egalyx.cartouche_qualite import document_pdf
+    from egalyx.pdf_tableaux import tableau_pdf
+    doc = document_pdf(buffer, audit.client_id, audit, title=f"Rapport d'audit {audit.reference}")
     story = []
     styles = getSampleStyleSheet()
     
@@ -8889,7 +8821,7 @@ def export_rapport_audit_complet(audit_id):
         ['Score global', f"{audit.score_global}/100"],
     ]
     
-    info_table = Table(info_data, colWidths=[2*inch, 4*inch])
+    info_table = tableau_pdf(info_data, colWidths=[2*inch, 4*inch])
     info_table.setStyle(TableStyle([
         ('GRID', (0,0), (-1,-1), 1, colors.black),
         ('BACKGROUND', (0,0), (0,-1), colors.lightgrey),
@@ -8910,7 +8842,7 @@ def export_rapport_audit_complet(audit_id):
                 constat.statut
             ])
         
-        constat_table = Table(constat_data, colWidths=[0.5*inch, 2.5*inch, inch, inch, inch])
+        constat_table = tableau_pdf(constat_data, colWidths=[0.5*inch, 2.5*inch, inch, inch, inch])
         constat_table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 1, colors.black),
             ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
@@ -8924,17 +8856,19 @@ def export_rapport_audit_complet(audit_id):
     # Recommandations
     story.append(Paragraph("Recommandations", styles['Heading2']))
     if audit.recommandations:
-        reco_data = [['Réf.', 'Description', 'Priorité', 'Statut', 'Avancement']]
+        from egalyx.appreciation_reco import libelle as _lib_appreciation
+        reco_data = [['Réf.', 'Description', 'Priorité', 'Statut', 'Avancement', 'Appréciation']]
         for reco in audit.recommandations:
             reco_data.append([
                 reco.reference,
-                reco.description[:80] + '...' if len(reco.description) > 80 else reco.description,
+                reco.description[:70] + '...' if len(reco.description) > 70 else reco.description,
                 reco.score_priorite,
                 reco.statut,
-                f"{reco.taux_avancement}%"
+                f"{reco.taux_avancement}%",
+                _lib_appreciation(getattr(reco, 'appreciation', None)) or '—'
             ])
         
-        reco_table = Table(reco_data, colWidths=[0.5*inch, 3*inch, 0.7*inch, inch, inch])
+        reco_table = tableau_pdf(reco_data, colWidths=[0.5*inch, 2.5*inch, 0.6*inch, 0.8*inch, 0.8*inch, 1.2*inch])
         reco_table.setStyle(TableStyle([
             ('GRID', (0,0), (-1,-1), 1, colors.black),
             ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
@@ -8970,6 +8904,11 @@ def export_synthese_word(audit_id):
     
     # Créer le document Word
     doc = Document()
+    from egalyx.identite import presentation_rapport
+    from egalyx.rapport_word import preparer_document
+    preparer_document(doc, presentation_rapport(audit.client_id))   # logo, nom, mention, couleur, pied de page du client
+    from egalyx.cartouche_qualite import cartouche_word
+    cartouche_word(doc, audit.client_id, audit)     # cartouche qualité en haut de chaque page, s'il est activé
     
     # Titre
     title = doc.add_heading(f'Rapport d\'Audit - {audit.reference}', 0)
@@ -9384,8 +9323,12 @@ def associer_risques_plan_action(audit_id, plan_id):
 @login_required
 def rapport_audit_pdf_elegant(audit_id):
     """Génère un PDF élégant et professionnel avec intégration des feuilles de travail"""
-    from weasyprint import HTML, CSS
-    from weasyprint.text.fonts import FontConfiguration
+    try:
+        from weasyprint import HTML, CSS
+        from weasyprint.text.fonts import FontConfiguration
+    except Exception as e:  # noqa: BLE001 — WeasyPrint absent ou bibliothèques système manquantes (Render)
+        app.logger.warning('PDF élégant indisponible (%s) : export PDF complet à la place', e)
+        return redirect(url_for('export_rapport_audit_complet', audit_id=audit_id))
     from datetime import datetime
     from models import User, Constatation, Recommandation, PlanAction, Risque, FichierRapport
     from models import WorkflowApprobation, FeuilleTravail, TestControleFeuille, ErreurTest
@@ -9699,115 +9642,11 @@ def rapport_audit_pdf_elegant(audit_id):
     font_config = FontConfiguration()
     
     # CSS pour le PDF
-    css = CSS(string='''
-        @page {
-            size: A4;
-            margin: 2cm 1.8cm;
-            @bottom-center {
-                content: "Page " counter(page) " sur " counter(pages);
-                font-size: 9pt;
-                color: #666;
-            }
-        }
-        
-        body {
-            font-family: 'DejaVu Sans', 'Arial', sans-serif;
-            font-size: 10pt;
-            line-height: 1.4;
-            color: #333;
-        }
-        
-        h1 { font-size: 18pt; color: #1e3a8a; margin-bottom: 20px; }
-        h2 { font-size: 14pt; color: #2563eb; margin-top: 25px; margin-bottom: 15px; border-bottom: 2px solid #2563eb; padding-bottom: 5px; }
-        h3 { font-size: 12pt; color: #1e3a8a; margin-top: 20px; margin-bottom: 10px; }
-        
-        .card {
-            background: white;
-            border-radius: 10px;
-            border: 1px solid #e2e8f0;
-            padding: 20px;
-            margin-bottom: 20px;
-            page-break-inside: avoid;
-        }
-        
-        .constatation-card { border-left: 4px solid #ef4444; background: #fef2f2; }
-        .recommandation-card { border-left: 4px solid #f59e0b; background: #fffbeb; }
-        .plan-card { border-left: 4px solid #10b981; background: #ecfdf5; }
-        .test-card { border-left: 4px solid #3b82f6; background: #eff6ff; }
-        .erreur-card { border-left: 4px solid #dc2626; background: #fef2f2; margin-top: 5px; padding: 10px; border-radius: 6px; }
-        
-        .badge {
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 50px;
-            font-size: 9pt;
-            font-weight: 600;
-        }
-        .badge-success { background: #10b981; color: white; }
-        .badge-warning { background: #f59e0b; color: white; }
-        .badge-danger { background: #ef4444; color: white; }
-        .badge-info { background: #3b82f6; color: white; }
-        .badge-secondary { background: #6b7280; color: white; }
-        
-        .progress {
-            background: #e2e8f0;
-            border-radius: 50px;
-            height: 8px;
-            overflow: hidden;
-        }
-        .progress-bar {
-            height: 100%;
-            border-radius: 50px;
-            background: linear-gradient(90deg, #2563eb, #1e3a8a);
-        }
-        
-        .page-break { page-break-before: always; }
-        .no-break { page-break-inside: avoid; }
-        .text-center { text-align: center; }
-        .text-right { text-align: right; }
-        .text-muted { color: #64748b; }
-        .mt-2 { margin-top: 10px; }
-        .mb-2 { margin-bottom: 10px; }
-        .mt-3 { margin-top: 20px; }
-        
-        hr {
-            border: none;
-            border-top: 1px solid #e2e8f0;
-            margin: 15px 0;
-        }
-        
-        .signature-section {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 50px;
-            gap: 40px;
-        }
-        .signature-box { flex: 1; text-align: center; }
-        .signature-line {
-            border-top: 1px solid #000;
-            margin-top: 30px;
-            margin-bottom: 10px;
-            padding-top: 10px;
-        }
-        
-        .kpi-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin: 15px 0;
-        }
-        .kpi-item {
-            flex: 1;
-            min-width: 100px;
-            padding: 15px;
-            background: linear-gradient(135deg, #2563eb, #1e3a8a);
-            border-radius: 10px;
-            color: white;
-            text-align: center;
-        }
-        .kpi-value { font-size: 24pt; font-weight: 700; }
-        .kpi-label { font-size: 9pt; opacity: 0.9; }
-    ''', font_config=font_config)
+    # Les règles de page (format, marges, numérotation, cartouche qualité) sont dans le gabarit audit/rapport_pdf.html :
+    # une règle @page ici passerait après celles du gabarit (pages numérotées deux fois, cartouche recouvert).
+    # Toute la mise en forme est dans le gabarit audit/rapport_pdf.html. L'ancienne feuille de style de cette route
+    # passait après celle du gabarit et la contredisait (doubles traits de signature, blocs qui se chevauchent).
+    css = CSS(string='', font_config=font_config)
     
     # Générer le PDF
     pdf_file = HTML(string=html_content).write_pdf(stylesheets=[css], font_config=font_config)
@@ -9977,9 +9816,18 @@ def rapport_audit_word_pro(audit_id):
     
     # Créer le document Word
     doc = Document()
+    # Présentation et contenu choisis par l'organisation (Identité de l'organisation, Contenu des rapports)
+    from egalyx.identite import presentation_rapport
+    from egalyx.rapport_contenu import contenu_rapport
+    from egalyx.rapport_word import preparer_document, texte_libre, entete_tableau
+    rp = presentation_rapport(audit.client_id)
+    ct = contenu_rapport('audit', cid=audit.client_id, valeurs={'reference': audit.reference, 'mission': audit.titre}, audit=audit)
+    preparer_document(doc, rp)
+    from egalyx.cartouche_qualite import cartouche_word
+    cartouche_word(doc, audit.client_id, audit)     # cartouche qualité en haut de chaque page, s'il est activé
     
     # Titre
-    title = doc.add_heading(f"RAPPORT D'AUDIT", level=1)
+    title = doc.add_heading(ct.titre.upper(), level=1)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     
     subtitle = doc.add_paragraph(f"{audit.reference} - {audit.titre}")
@@ -10008,173 +9856,199 @@ def rapport_audit_word_pro(audit_id):
     
     doc.add_page_break()
     
-    # Résumé exécutif
-    doc.add_heading("RÉSUMÉ EXÉCUTIF", level=2)
+    if ct.introduction:
+        doc.add_heading("INTRODUCTION", level=2)
+        texte_libre(doc, ct.introduction)
+        doc.add_page_break()
+
+    if ct.montre('resume'):
+        # Résumé exécutif
+        doc.add_heading("RÉSUMÉ EXÉCUTIF", level=2)
+        if ct.resume_mission:                       # résumé rédigé pour la mission et validé par l'auditeur
+            texte_libre(doc, ct.resume_mission)
+
+        resume = doc.add_paragraph()
+        resume.add_run(f"L'audit {audit.reference} a permis d'identifier ").font.size = Pt(11)
+        resume.add_run(f"{len(constatations)} constatation(s)").bold = True
+        resume.add_run(f", dont {len([c for c in constatations if c.gravite == 'critique'])} critique(s). ").font.size = Pt(11)
     
-    resume = doc.add_paragraph()
-    resume.add_run(f"L'audit {audit.reference} a permis d'identifier ").font.size = Pt(11)
-    resume.add_run(f"{len(constatations)} constatation(s)").bold = True
-    resume.add_run(f", dont {len([c for c in constatations if c.gravite == 'critique'])} critique(s). ").font.size = Pt(11)
+        resume.add_run(f"{len(recommandations)} recommandation(s) ont été formulées, ").font.size = Pt(11)
+        resume.add_run(f"dont {len([r for r in recommandations if r.statut == 'termine'])} déjà terminées.").font.size = Pt(11)
     
-    resume.add_run(f"{len(recommandations)} recommandation(s) ont été formulées, ").font.size = Pt(11)
-    resume.add_run(f"dont {len([r for r in recommandations if r.statut == 'termine'])} déjà terminées.").font.size = Pt(11)
+        doc.add_paragraph()
+        tests_summary = doc.add_paragraph()
+        tests_summary.add_run(f"📊 Tests de contrôle: ").bold = True
+        tests_summary.add_run(f"{tests_stats['total_tests']} tests réalisés, ")
+        tests_summary.add_run(f"{tests_stats['tests_conformes']} conformes, ").font.color.rgb = RGBColor(16, 185, 129)
+        tests_summary.add_run(f"{tests_stats['tests_non_conformes']} non conformes. ").font.color.rgb = RGBColor(239, 68, 68)
     
-    doc.add_paragraph()
-    tests_summary = doc.add_paragraph()
-    tests_summary.add_run(f"📊 Tests de contrôle: ").bold = True
-    tests_summary.add_run(f"{tests_stats['total_tests']} tests réalisés, ")
-    tests_summary.add_run(f"{tests_stats['tests_conformes']} conformes, ").font.color.rgb = RGBColor(16, 185, 129)
-    tests_summary.add_run(f"{tests_stats['tests_non_conformes']} non conformes. ").font.color.rgb = RGBColor(239, 68, 68)
+        ecarts_summary = doc.add_paragraph()
+        ecarts_summary.add_run(f"📌 Écarts constatés: ").bold = True
+        ecarts_summary.add_run(f"{tests_stats['total_ecarts']} écarts identifiés, ")
+        taux_correction = round((tests_stats['ecarts_corriges'] / max(tests_stats['total_ecarts'], 1)) * 100, 1)
+        ecarts_summary.add_run(f"{tests_stats['ecarts_corriges']} corrigés ({taux_correction}%).").font.color.rgb = RGBColor(16, 185, 129)
     
-    ecarts_summary = doc.add_paragraph()
-    ecarts_summary.add_run(f"📌 Écarts constatés: ").bold = True
-    ecarts_summary.add_run(f"{tests_stats['total_ecarts']} écarts identifiés, ")
-    taux_correction = round((tests_stats['ecarts_corriges'] / max(tests_stats['total_ecarts'], 1)) * 100, 1)
-    ecarts_summary.add_run(f"{tests_stats['ecarts_corriges']} corrigés ({taux_correction}%).").font.color.rgb = RGBColor(16, 185, 129)
+        doc.add_page_break()
     
-    doc.add_page_break()
+    if ct.montre('tests'):
+        # Tests de contrôle
+        doc.add_heading("TESTS DE CONTRÔLE", level=2)
     
-    # Tests de contrôle
-    doc.add_heading("TESTS DE CONTRÔLE", level=2)
-    
-    if tests_data:
-        table = doc.add_table(rows=1, cols=6)
-        table.style = 'Table Grid'
+        if tests_data:
+            table = doc.add_table(rows=1, cols=6)
+            table.style = 'Table Grid'
         
-        headers = ['Test', 'Feuille', 'Résultat', 'Criticité', 'Écarts', 'Action']
-        for i, header in enumerate(headers):
-            cell = table.rows[0].cells[i]
+            headers = ['Test', 'Feuille', 'Résultat', 'Criticité', 'Écarts', 'Action']
+            for i, header in enumerate(headers):
+                cell = table.rows[0].cells[i]
+                cell.text = header
+                cell.paragraphs[0].runs[0].bold = True
+            entete_tableau(table, rp)
+        
+            for test in tests_data:
+                row = table.add_row()
+                row.cells[0].text = test['objet_test'][:50] if test['objet_test'] else ''
+                row.cells[1].text = test['feuille_reference']
+            
+                resultat_text = "Conforme" if test['resultat'] == 'conforme' else "Non conforme" if test['resultat'] == 'non_conforme' else "Non testé"
+                row.cells[2].text = resultat_text
+            
+                criticite_text = "Critique" if test['niveau_criticite'] == 'critique' else "Élevée" if test['niveau_criticite'] == 'eleve' else "Moyenne"
+                row.cells[3].text = criticite_text
+            
+                row.cells[4].text = str(test['nb_erreurs'])
+                row.cells[5].text = "✅ Oui" if test['correction_effectuee'] else "❌ Non"
+        
+            doc.add_paragraph()
+        
+            # Détail des écarts
+            doc.add_heading("Détail des écarts constatés", level=3)
+        
+            for test in tests_data:
+                if test['nb_erreurs'] > 0:
+                    doc.add_heading(f"{test['objet_test']} ({test['nb_erreurs']} écarts)", level=4)
+                
+                    for erreur in test['erreurs']:
+                        p = doc.add_paragraph(style='List Bullet')
+                        p.add_run(f"• {erreur['description']} ")
+                        gravite_display = erreur['gravite'].capitalize() if erreur['gravite'] else 'Non défini'
+                        p.add_run(f"[{gravite_display}] ").bold = True
+                        etat_display = erreur['etat'].capitalize() if erreur['etat'] else 'Non défini'
+                        p.add_run(f"| État: {etat_display}")
+                        if erreur['impact_financier']:
+                            p.add_run(f" | 💰 {erreur['impact_financier']} €")
+    
+        doc.add_page_break()
+    
+    if ct.montre('constatations'):
+        # Constatations
+        doc.add_heading("CONSTATATIONS DÉTAILLÉES", level=2)
+    
+        for constat in constatations:
+            type_display = get_type_display(constat)
+            doc.add_heading(f"{constat.reference} - {type_display}", level=3)
+            doc.add_paragraph(constat.description)
+        
+            if constat.cause_racine:
+                doc.add_paragraph(f"Cause racine : {constat.cause_racine}", style='List Bullet')
+        
+            gravite_display = get_gravite_display(constat)
+            statut_display = get_statut_display(constat)
+            doc.add_paragraph(f"Gravité : {gravite_display} | Statut : {statut_display}", style='List Bullet')
+        
+            doc.add_paragraph()
+    
+        doc.add_page_break()
+    
+    if ct.montre('recommandations'):
+        # Recommandations
+        doc.add_heading("RECOMMANDATIONS", level=2)
+    
+        reco_table = doc.add_table(rows=1, cols=5)
+        reco_table.style = 'Table Grid'
+    
+        reco_headers = ['Réf.', 'Description', 'Type', 'Statut', 'Priorité']
+        for i, header in enumerate(reco_headers):
+            cell = reco_table.rows[0].cells[i]
             cell.text = header
             cell.paragraphs[0].runs[0].bold = True
+        entete_tableau(reco_table, rp)
+    
+        for reco in recommandations:
+            row = reco_table.add_row()
+            row.cells[0].text = reco.reference
+            row.cells[1].text = reco.description[:100] + '...' if len(reco.description) > 100 else reco.description
+            row.cells[2].text = get_reco_type_display(reco)
+            row.cells[3].text = get_reco_statut_display(reco)
+            row.cells[4].text = str(reco.score_priorite) if reco.score_priorite else 'N/A'
+    
+        doc.add_page_break()
+    
+    if ct.montre('plans'):
+        # Plans d'action
+        doc.add_heading("PLANS D'ACTION", level=2)
+    
+        for plan in plans_action:
+            doc.add_heading(plan.nom, level=3)
+            if plan.description:
+                doc.add_paragraph(plan.description)
         
-        for test in tests_data:
-            row = table.add_row()
-            row.cells[0].text = test['objet_test'][:50] if test['objet_test'] else ''
-            row.cells[1].text = test['feuille_reference']
-            
-            resultat_text = "Conforme" if test['resultat'] == 'conforme' else "Non conforme" if test['resultat'] == 'non_conforme' else "Non testé"
-            row.cells[2].text = resultat_text
-            
-            criticite_text = "Critique" if test['niveau_criticite'] == 'critique' else "Élevée" if test['niveau_criticite'] == 'eleve' else "Moyenne"
-            row.cells[3].text = criticite_text
-            
-            row.cells[4].text = str(test['nb_erreurs'])
-            row.cells[5].text = "✅ Oui" if test['correction_effectuee'] else "❌ Non"
+            progress = doc.add_paragraph()
+            progress.add_run("Avancement: ").bold = True
+            progress.add_run(f"{plan.pourcentage_realisation or 0}%")
+            doc.add_paragraph(f"Statut: {get_plan_statut_display(plan)}")
         
-        doc.add_paragraph()
-        
-        # Détail des écarts
-        doc.add_heading("Détail des écarts constatés", level=3)
-        
-        for test in tests_data:
-            if test['nb_erreurs'] > 0:
-                doc.add_heading(f"{test['objet_test']} ({test['nb_erreurs']} écarts)", level=4)
-                
-                for erreur in test['erreurs']:
-                    p = doc.add_paragraph(style='List Bullet')
-                    p.add_run(f"• {erreur['description']} ")
-                    gravite_display = erreur['gravite'].capitalize() if erreur['gravite'] else 'Non défini'
-                    p.add_run(f"[{gravite_display}] ").bold = True
-                    etat_display = erreur['etat'].capitalize() if erreur['etat'] else 'Non défini'
-                    p.add_run(f"| État: {etat_display}")
-                    if erreur['impact_financier']:
-                        p.add_run(f" | 💰 {erreur['impact_financier']} €")
+            doc.add_paragraph()
     
-    doc.add_page_break()
+        doc.add_page_break()
     
-    # Constatations
-    doc.add_heading("CONSTATATIONS DÉTAILLÉES", level=2)
+    if ct.conclusion:
+        doc.add_heading("CONCLUSION", level=2)
+        texte_libre(doc, ct.conclusion)
+        doc.add_page_break()
+
+    if ct.montre('validation'):
+        # Signatures
+        doc.add_heading("VALIDATION", level=2)
     
-    for constat in constatations:
-        type_display = get_type_display(constat)
-        doc.add_heading(f"{constat.reference} - {type_display}", level=3)
-        doc.add_paragraph(constat.description)
-        
-        if constat.cause_racine:
-            doc.add_paragraph(f"Cause racine : {constat.cause_racine}", style='List Bullet')
-        
-        gravite_display = get_gravite_display(constat)
-        statut_display = get_statut_display(constat)
-        doc.add_paragraph(f"Gravité : {gravite_display} | Statut : {statut_display}", style='List Bullet')
-        
-        doc.add_paragraph()
+        workflow = WorkflowApprobation.query.filter_by(audit_id=audit.id).first()
+        signataire_auditeur = None
+        signataire_qualite = None
     
-    doc.add_page_break()
+        if workflow:
+            if workflow.approbateur_niveau1_id:
+                signataire_auditeur = User.query.get(workflow.approbateur_niveau1_id)
+            if workflow.approbateur_niveau2_id:
+                signataire_qualite = User.query.get(workflow.approbateur_niveau2_id)
     
-    # Recommandations
-    doc.add_heading("RECOMMANDATIONS", level=2)
+        if not signataire_auditeur and audit.responsable:
+            signataire_auditeur = audit.responsable
     
-    reco_table = doc.add_table(rows=1, cols=5)
-    reco_table.style = 'Table Grid'
+        # Signataires choisis par l'organisation (Contenu des rapports), sinon les signataires habituels
+        lignes_sig = ([(sg['fonction'], sg['nom'] or '') for sg in ct.signataires] if ct.signataires_regles else
+                      [("Auditeur principal", signataire_auditeur.username if signataire_auditeur else ''),
+                       ("Responsable Qualité", signataire_qualite.username if signataire_qualite else '')])
+        if lignes_sig:
+            sig_table = doc.add_table(rows=len(lignes_sig) + 1, cols=3 if ct.signataires_regles else 2)
+            sig_table.style = 'Table Grid'
+            sig_table.cell(0, 0).text = "Rôle"
+            sig_table.cell(0, 1).text = "Nom" if ct.signataires_regles else "Signature"
+            if ct.signataires_regles:
+                sig_table.cell(0, 2).text = "Signature"
+            for c in sig_table.rows[0].cells:
+                c.paragraphs[0].runs[0].bold = True
+            entete_tableau(sig_table, rp)
+            for i, (role, nom) in enumerate(lignes_sig, start=1):
+                sig_table.cell(i, 0).text = role
+                sig_table.cell(i, 1).text = nom or ("" if ct.signataires_regles else "_________________________")
+                if ct.signataires_regles:
+                    sig_table.rows[i].height = Cm(1.6)
     
-    reco_headers = ['Réf.', 'Description', 'Type', 'Statut', 'Priorité']
-    for i, header in enumerate(reco_headers):
-        cell = reco_table.rows[0].cells[i]
-        cell.text = header
-        cell.paragraphs[0].runs[0].bold = True
-    
-    for reco in recommandations:
-        row = reco_table.add_row()
-        row.cells[0].text = reco.reference
-        row.cells[1].text = reco.description[:100] + '...' if len(reco.description) > 100 else reco.description
-        row.cells[2].text = get_reco_type_display(reco)
-        row.cells[3].text = get_reco_statut_display(reco)
-        row.cells[4].text = str(reco.score_priorite) if reco.score_priorite else 'N/A'
-    
-    doc.add_page_break()
-    
-    # Plans d'action
-    doc.add_heading("PLANS D'ACTION", level=2)
-    
-    for plan in plans_action:
-        doc.add_heading(plan.nom, level=3)
-        if plan.description:
-            doc.add_paragraph(plan.description)
-        
-        progress = doc.add_paragraph()
-        progress.add_run("Avancement: ").bold = True
-        progress.add_run(f"{plan.pourcentage_realisation or 0}%")
-        doc.add_paragraph(f"Statut: {get_plan_statut_display(plan)}")
-        
-        doc.add_paragraph()
-    
-    doc.add_page_break()
-    
-    # Signatures
-    doc.add_heading("VALIDATION", level=2)
-    
-    workflow = WorkflowApprobation.query.filter_by(audit_id=audit.id).first()
-    signataire_auditeur = None
-    signataire_qualite = None
-    
-    if workflow:
-        if workflow.approbateur_niveau1_id:
-            signataire_auditeur = User.query.get(workflow.approbateur_niveau1_id)
-        if workflow.approbateur_niveau2_id:
-            signataire_qualite = User.query.get(workflow.approbateur_niveau2_id)
-    
-    if not signataire_auditeur and audit.responsable:
-        signataire_auditeur = audit.responsable
-    
-    sig_table = doc.add_table(rows=3, cols=2)
-    sig_table.style = 'Table Grid'
-    
-    sig_table.cell(0, 0).text = "Rôle"
-    sig_table.cell(0, 1).text = "Signature"
-    sig_table.cell(0, 0).paragraphs[0].runs[0].bold = True
-    sig_table.cell(0, 1).paragraphs[0].runs[0].bold = True
-    
-    sig_table.cell(1, 0).text = "Auditeur principal"
-    sig_table.cell(1, 1).text = signataire_auditeur.username if signataire_auditeur else "_________________________"
-    
-    sig_table.cell(2, 0).text = "Responsable Qualité"
-    sig_table.cell(2, 1).text = signataire_qualite.username if signataire_qualite else "_________________________"
-    
-    # Pied de page
-    footer = doc.sections[0].footer
-    footer_para = footer.paragraphs[0]
-    footer_para.text = f"Egalyx Control - Rapport généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')}"
-    footer_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    # Pied de page : texte de l'organisation et numéro de page (preparer_document)
+    if not (rp.get('pied') or rp.get('logo') or rp.get('mention')):
+        footer_para = doc.sections[0].footer.add_paragraph()
+        footer_para.text = f"Egalyx Control - Rapport généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')}"
+        footer_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
     
     # Sauvegarder et retourner
     buffer = io.BytesIO()
@@ -10333,7 +10207,7 @@ def demander_nouveau_risque_audit(audit_id):
             cartographie_id=cartographie_id,
             nom=f"Campagne {annee_courante}",
             description=f"Évaluation annuelle {annee_courante}",
-            date_debut=datetime.now().date(),
+            date_debut=_aujourdhui(),
             statut='en_cours',
             created_by=current_user.id,
             client_id=current_user.client_id
@@ -10769,9 +10643,10 @@ def liste_audits():
         'en_redaction': len([a for a in accessible_audits if a.sous_statut == 'redaction']),
         'en_validation': len([a for a in accessible_audits if a.sous_statut == 'validation']),
         'clos': len([a for a in accessible_audits if a.statut == 'clos']),
-        'constatations_total': sum(len(a.constatations) for a in accessible_audits),
-        'recommandations_total': sum(len(a.recommandations) for a in accessible_audits),
-        'plans_action_total': sum(len(a.plans_action) for a in accessible_audits),
+        # comptés par la base (avant : chargement de toutes les constatations, recommandations et plans)
+        'constatations_total': Constatation.query.filter(Constatation.audit_id.in_([a.id for a in accessible_audits])).count() if accessible_audits else 0,
+        'recommandations_total': Recommandation.query.filter(Recommandation.audit_id.in_([a.id for a in accessible_audits])).count() if accessible_audits else 0,
+        'plans_action_total': PlanAction.query.filter(PlanAction.audit_id.in_([a.id for a in accessible_audits])).count() if accessible_audits else 0,
         'archives': get_client_filter(Audit).filter_by(is_archived=True).count()
     }
     
@@ -12277,11 +12152,17 @@ def changer_statut_audit(audit_id):
     if not check_client_access(audit):
         return jsonify({'success': False, 'message': 'Accès non autorisé'}), 403
     
-    if not current_user.can_edit_audit(audit):
+    # can_edit_audit n'existe pas sur User : la route plantait (500) pour tout non-administrateur.
+    from egalyx.audit_plus import est_gestionnaire_audit, equipe
+    if not (est_gestionnaire_audit() or current_user.id == audit.created_by or current_user.id in equipe(audit)):
         return jsonify({'success': False, 'message': 'Permission refusée'}), 403
     
-    nouveau_statut = request.form.get('statut')
-    sous_statut = request.form.get('sous_statut')
+    nouveau_statut = (request.form.get('statut') or '').strip() or None
+    sous_statut = (request.form.get('sous_statut') or '').strip() or None
+    if nouveau_statut and nouveau_statut not in ('planifie', 'en_cours', 'en_validation', 'relecture', 'valide', 'realise', 'termine', 'clos', 'annule', 'suspendu', 'archive'):
+        return jsonify({'success': False, 'message': 'Statut inconnu'}), 400
+    if sous_statut and len(sous_statut) > 50:
+        return jsonify({'success': False, 'message': 'Sous-statut trop long'}), 400
     
     ancien_statut = audit.statut
     ancien_sous_statut = audit.sous_statut
@@ -12345,6 +12226,7 @@ def dashboard_audit(audit_id):
     # ============================================
     stats = {
         'progression_globale': audit.progression_globale,
+        'taux_traitement_constats': audit.taux_traitement_constats,
         'taux_realisation_recommandations': audit.taux_realisation_recommandations,
         'taux_realisation_plans': audit.taux_realisation_plans,
         'score_global': audit.score_global,
@@ -12485,7 +12367,7 @@ def dashboard_audit(audit_id):
     # 6. ÉCHÉANCES À VENIR
     # ============================================
     echeances_a_venir = []
-    aujourdhui = datetime.utcnow().date()
+    aujourdhui = _aujourdhui()
     sept_jours = aujourdhui + timedelta(days=7)
     
     for reco in recommandations_client:
@@ -12935,7 +12817,8 @@ def detail_programme_audit(id):
             'trimestre_prevue': mission.trimestre_prevue,
             'duree_estimee': mission.duree_estimee or 0,
             'duree_reelle': mission.duree_reelle or 0,
-            'statut': mission.statut or 'planifie',
+            'statut': mission.statut_effectif,          # tient compte de l'audit lié (rapport définitif => réalisée)
+            'progression': mission.progression_effective,
             'date_debut_prevue': mission.date_debut_prevue.strftime('%Y-%m-%d') if mission.date_debut_prevue else None,
             'date_fin_prevue': mission.date_fin_prevue.strftime('%Y-%m-%d') if mission.date_fin_prevue else None,
             'date_debut_reelle': mission.date_debut_reelle.strftime('%Y-%m-%d') if mission.date_debut_reelle else None,
@@ -14406,7 +14289,7 @@ def export_audit_excel(audit_id):
                 for r in recommandations:
                     est_en_retard = False
                     if r.date_echeance and r.statut != 'termine':
-                        est_en_retard = datetime.utcnow().date() > r.date_echeance
+                        est_en_retard = _aujourdhui() > r.date_echeance
                     
                     recommandations_data.append({
                         'Référence': r.reference,
@@ -14704,7 +14587,7 @@ def ajouter_recommandation(audit_id):
             except ValueError:
                 flash('Format de date invalide', 'warning')
                 # Date par défaut: 30 jours à partir d'aujourd'hui
-                date_echeance = datetime.utcnow().date() + timedelta(days=30)
+                date_echeance = _aujourdhui() + timedelta(days=30)
         
         # 5. Créer la recommandation avec TOUS les champs requis
         recommandation = Recommandation(
@@ -14796,6 +14679,10 @@ def modifier_recommandation(recommandation_id):
         risque_id = request.form.get('risque_id')
         recommandation.risque_id = int(risque_id) if risque_id and risque_id.isdigit() else None
         
+        # Appréciation de l'auditeur (niveau + commentaire)
+        from egalyx.appreciation_reco import enregistrer_formulaire as _appreciation
+        _appreciation(recommandation, request.form, current_user.id)
+
         # Recalculer le score de priorité
         recommandation.score_priorite = recommandation.calculer_score_priorite()
         
@@ -15583,7 +15470,8 @@ def supprimer_constatation(constatation_id):
 @login_required
 def rapport_comparaison_audits():
     """Rapport de comparaison entre audits"""
-    audits = Audit.query.filter_by(is_archived=False).all()
+    # cloisonnement : uniquement les audits de l'organisation de l'utilisateur (super admin : toutes)
+    audits = get_client_filter(Audit, is_archived=False).all()
     
     # Calculer les statistiques pour la comparaison
     comparaison_data = []
