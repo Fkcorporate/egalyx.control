@@ -74,3 +74,15 @@ def test_arbre_gouvernance_inseree_entre_organisation_et_entites(monkeypatch):
     racine2 = {'cle': 'organisation-0', 'type': 'organisation', 'enfants': list(enfants)}
     st._inserer_gouvernance(1, racine2, {}, [])
     assert racine2['enfants'] == enfants
+
+
+def test_gestion_structure_insensible_a_la_gouvernance(monkeypatch):
+    """/admin/directions (vue arbre) : un nœud « gouvernance » ne doit jamais faire planter la liste à plat."""
+    from egalyx import structure_orga as so
+    monkeypatch.setattr(so, '_actions', lambda n, p: [])
+    base = dict(id=None, couleur='#000', responsable=None, role='', membres=[], equipe=[], effectif=0,
+                total_effectif=0, total_cartos=0, total_risques=0)
+    dg = dict(base, cle='gouvernance-0', type='gouvernance', nom='DG',
+              enfants=[dict(base, cle='direction-1', type='direction', nom='DAF', enfants=[])])
+    racine = dict(base, cle='organisation-0', type='organisation', nom='X', enfants=[dg])
+    assert [l['cle'] for l in so.lignes(racine, False)] == ['organisation-0', 'gouvernance-0', 'direction-1']

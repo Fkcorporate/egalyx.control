@@ -84,12 +84,12 @@ def lignes(racine, peut_gerer):
     sortie = []
 
     def visiter(n, parent, profondeur):
-        libelle, icone = TYPES[n['type']]
+        libelle, icone = TYPES.get(n['type'], (n['type'].capitalize(), 'fa-circle'))
         sous = n['enfants']
         types_sous = {e['type'] for e in sous}
         if len(types_sous) == 1:
             t = next(iter(types_sous))
-            mot = {'pays': 'pays', 'pole': 'pôle', 'direction': 'direction', 'service': 'service'}[t]
+            mot = {'pays': 'pays', 'pole': 'pôle', 'direction': 'direction', 'service': 'service'}.get(t, 'entité')
             resume_sous = f"{len(sous)} {mot}{'s' if len(sous) > 1 and not mot.endswith('s') else ''}"
         else:
             resume_sous = f"{len(sous)} entité{'s' if len(sous) > 1 else ''}" if sous else ''

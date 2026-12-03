@@ -52,7 +52,7 @@ def _responsable(obj):
     return None
 
 
-def construire(cid):
+def construire(cid, avec_gouvernance=False):
     """Arbre complet + statistiques (dictionnaires prêts pour le gabarit)."""
     import models as M
     from models import db
@@ -144,7 +144,8 @@ def construire(cid):
         return n
     # Les directions rattachées directement à l'organisation (direction générale…) viennent en premier
     racine['enfants'].sort(key=lambda e: {'direction': 0, 'pole': 1, 'pays': 2}.get(e['type'], 3))
-    _inserer_gouvernance(cid, racine, noeuds, gens)
+    if avec_gouvernance:              # seul l'organigramme l'affiche ; la gestion de la structure n'en a pas besoin
+        _inserer_gouvernance(cid, racine, noeuds, gens)
     cumuler(racine)
 
     tete = [n for n in noeuds.values() if n['type'] in ('pole', 'direction', 'service')]   # (la gouvernance n'entre pas dans l'encadrement)
@@ -246,7 +247,7 @@ def page():
         flash('Accès refusé', 'error')
         return redirect(url_for('dashboard'))
     cid = client_id_courant()
-    racine, stats, sans, noeuds = construire(cid)
+    racine, stats, sans, noeuds = construire(cid, avec_gouvernance=True)
     peut_gerer = a_permission('can_manage_departments')
     details = {}
     for cle, n in noeuds.items():
