@@ -26,6 +26,16 @@ from egalyx.guides_contenu.lot17 import ARTICLES as _L17
 from egalyx.guides_contenu.lot18 import ARTICLES as _L18
 from egalyx.guides_contenu.lot19 import ARTICLES as _L19
 from egalyx.guides_contenu.lot20 import ARTICLES as _L20
+from egalyx.guides_contenu.lot21 import ARTICLES as _L21
+from egalyx.guides_contenu.lot22 import ARTICLES as _L22
+from egalyx.guides_contenu.lot23 import ARTICLES as _L23
+from egalyx.guides_contenu.lot24 import ARTICLES as _L24
+from egalyx.guides_contenu.lot25 import ARTICLES as _L25
+from egalyx.guides_contenu.lot26 import ARTICLES as _L26
+from egalyx.guides_contenu.lot27 import ARTICLES as _L27
+from egalyx.guides_contenu.lot28 import ARTICLES as _L28
+from egalyx.guides_contenu.lot29 import ARTICLES as _L29
+from egalyx.guides_contenu.lot30 import ARTICLES as _L30
 
 THEMES = {
     'logiciels': ('Logiciels et outils', 'Ce qu’un logiciel doit faire pour chaque besoin : risques, KRI, incidents, recommandations, conformité, KYC, PCA, contrôle interne, audit, fraude, déploiement.'),
@@ -39,7 +49,8 @@ THEMES = {
 }
 
 ARTICLES = (_L1 + _L2 + _L3 + _L4 + _L5 + _L6 + _L7 + _L8 + _L9 + _L10
-            + _L11 + _L12 + _L13 + _L14 + _L15 + _L16 + _L17 + _L18 + _L19 + _L20)
+            + _L11 + _L12 + _L13 + _L14 + _L15 + _L16 + _L17 + _L18 + _L19 + _L20
+            + _L21 + _L22 + _L23 + _L24 + _L25 + _L26 + _L27 + _L28 + _L29 + _L30)
 
 # Maillage vers les pages « solution » : chaque guide pratique renvoie vers la page logiciel de son sujet (ancre = mot-clé).
 VERS_SOLUTION = {
