@@ -241,18 +241,16 @@ class VeilleNotificationService:
 
     @staticmethod
     def _envoyer_email(destinataire, sujet, corps):
-        """Envoie un email (nécessite Flask-Mail configuré)"""
+        """Envoie un e-mail par le service d'envoi d'Egalyx (egalyx/courriel.py). Recette du 04/12/2026 : passait par
+        Flask-Mail, absent des dépendances, si bien qu'aucun e-mail de veille n'était envoyé."""
         try:
-            from flask_mail import Message
-            from app import mail
-            
-            msg = Message(
-                subject=sujet,
-                recipients=[destinataire.email],
-                body=corps
-            )
-            mail.send(msg)
-            _journal(f"📧 Email envoyé à {destinataire.email}")
+            from egalyx import courriel
+            if not getattr(destinataire, 'email', None):
+                return
+            if courriel.envoyer([destinataire.email], sujet, corps):
+                _journal(f"📧 Email envoyé à {destinataire.email}")
+            else:
+                _journal(f"⚠️ Email non envoyé à {destinataire.email} (serveur d'envoi non configuré ou refus)")
         except Exception as e:
             _journal(f"⚠️ Erreur email : {e}")
 

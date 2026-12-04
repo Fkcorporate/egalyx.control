@@ -200,14 +200,11 @@ def lire_notification(notification_id):
     notification.read_at = datetime.utcnow()
     db.session.commit()
     
-    # Rediriger vers la page de l'entité
-    if notification.entite_type == 'audit' and notification.entite_id:
-        return redirect(url_for('detail_audit', id=notification.entite_id))
-    elif notification.entite_type == 'cartographie' and notification.entite_id:
-        return redirect(url_for('detail_cartographie', id=notification.entite_id))
-    elif notification.entite_type == 'risque' and notification.entite_id:
-        return redirect(url_for('detail_risque', id=notification.entite_id))
-    
+    # Rediriger vers la page de l'élément (recette du 04/12/2026 : seuls audit, cartographie et risque étaient pris en
+    # charge ; les autres notifications ramenaient à la liste)
+    cible = notification.get_url() if hasattr(notification, 'get_url') else '#'
+    if cible and cible != '#':
+        return redirect(cible)
     return redirect(url_for('notifications.liste_notifications'))
 
 

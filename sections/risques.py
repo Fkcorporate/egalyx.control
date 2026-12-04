@@ -7590,8 +7590,13 @@ def demarrer_nouvelle_evaluation(id):
         db.session.add(nouvelle_evaluation)
         db.session.commit()
         
-        # 🔄 SYNCHRONISATION AUTOMATIQUE
-        synchroniser_evaluation_triphase(id)
+        # 🔄 SYNCHRONISATION AUTOMATIQUE (recette du 04/12/2026 : fonction non importée → message d'erreur alors que
+        # l'évaluation était bien créée)
+        try:
+            from utils import synchroniser_evaluation_triphase
+            synchroniser_evaluation_triphase(id)
+        except Exception as e_sync:  # noqa: BLE001
+            _journal(f"⚠️ Synchronisation après nouvelle évaluation : {e_sync}")
         
         flash('🆕 Nouvelle évaluation démarrée avec succès', 'success')
         return redirect(url_for('evaluer_risque_triphase', id=id))
