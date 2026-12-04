@@ -161,6 +161,7 @@ REMPLACEMENTS = [
     (rf'\bPlan d({_APOS})audit\b', r'Plan d\1inspection'), (rf'\bplan d({_APOS})audit\b', r'plan d\1inspection'),
     (rf'\bUnivers d({_APOS})audit\b', r'Univers d\1inspection'), (rf'\bunivers d({_APOS})audit\b', r'univers d\1inspection'),
     (rf'\bÉquipe d({_APOS})audit\b', r'Équipe d\1inspection'), (rf'\béquipe d({_APOS})audit\b', r'équipe d\1inspection'),
+    (r'\bAudit continu\b', 'Inspection continue'), (r'\baudit continu\b', 'inspection continue'),
     (rf'\bNouvel audit\b', 'Nouvelle inspection'), (rf'\bnouvel audit\b', 'nouvelle inspection'),
     (r'\bUn audit\b', 'Une inspection'), (r'\bun audit\b', 'une inspection'), (r'\bCet audit\b', 'Cette inspection'),
     (r'\bcet audit\b', 'cette inspection'), (r'\bAucun audit\b', 'Aucune inspection'), (r'\baucun audit\b', 'aucune inspection'),

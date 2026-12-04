@@ -923,7 +923,7 @@ ARTICLES = [
               'Renseignez les accès (compte en **lecture seule**) puis **Enregistrer et tester**. Pour une base : une requête SELECT par type '
               'de données (modèles Sage 100 et « vues préparées par la DSI » fournis) ; pour les fichiers : le chemin.',
               'Dans une analyse de mission, sur la carte d’un type de données : **Lire depuis une source**, choisissez la période.',
-              'Menu **Audit continu** → **Nouvelle analyse programmée** : source, données, tests, période glissante (mois précédent…), '
+              'Menu **Audit interne > Audit continu** → **Nouvelle analyse programmée** : source, données, tests, période glissante (mois précédent…), '
               'fréquence ; facultatif : référentiel de **contrôle de 2e niveau** et **KRI** à alimenter.',
               'À chaque exécution, les **nouvelles** anomalies deviennent des éléments « en anomalie » de la planification N2 de la période : '
               'le contrôleur les examine (« conforme » si justifié), soumet, le validateur décide (non-conformités à la validation).'],

@@ -287,3 +287,23 @@ def test_vocabulaire_html():
     h = v('<h1 title="Audit">Audit interne</h1><script>let audit = "Audit";</script><input value="Audit"><p>Un audit · Comité d’audit · les audités</p>')
     assert '<h1 title="Audit">Inspection</h1>' in h and 'let audit = "Audit";' in h and 'value="Audit"' in h
     assert 'Une inspection · Comité d’audit · les audités' in h
+    assert v('<a>Audit continu (analyses programmées)</a>') == '<a>Inspection continue (analyses programmées)</a>'
+
+
+def test_menu_audit_continu_dans_audit_interne(app):
+    """« Audit continu » (module Analyse de données) est rangé dans la section Audit interne du menu, plus dans Contrôle interne."""
+    from egalyx import options_client as oc
+    if 'options_client' not in app.blueprints:
+        app.register_blueprint(oc.bp)
+    if 'analyse_sources.programmes' not in app.view_functions:
+        app.add_url_rule('/analyse-donnees/programmes', 'analyse_sources.programmes', lambda: '')
+    app.jinja_env.globals.update(analyse_programmes_visible=lambda: True)
+    try:
+        h = rendre(app, 'egalyx/options_client.html', client=N(id=3, nom='Essai'), lignes=[])
+    finally:
+        app.jinja_env.globals.pop('analyse_programmes_visible', None)
+    i = h.index('Audit continu (analyses programmées)')
+    debut_audit = h.find('Audit Interne</h6>')
+    assert h.count('Audit continu (analyses programmées)') == 1 and 0 < debut_audit < i
+    ci = h.find('Contrôle Interne</h6>')
+    assert ci == -1 or not (ci < i < debut_audit)

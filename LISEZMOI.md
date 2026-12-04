@@ -702,6 +702,8 @@ EGALYX_MAJ_SCHEMA_AUTO=1
 ```
 
 ## Points d'attention
+- **Photos de profil** : elles sont désormais gardées en base (table `photos_profil`, migration 0021) et ne disparaissent plus à chaque déploiement. Les photos encore présentes dans `instance/avatars/` sont reprises en base à leur première lecture.
+- **Autres fichiers déposés** (logos, preuves, lettres de mission, papier à en-tête…) : ils restent sur le disque. Sur Render, ils ne survivent aux déploiements que si un **disque persistant** est attaché au service (monté sur `/var/data`, voir `render.yaml`) ; sans disque, ils sont effacés à chaque déploiement.
 - **2FA des administrateurs** : à la première connexion après la mise à jour, chaque administrateur doit activer la 2FA. Un administrateur peut réinitialiser la 2FA d'un utilisateur depuis la liste des utilisateurs (icône téléphone).
 - **Listes de sanctions** : le criblage ne contrôle rien tant qu'aucune liste n'est importée. Importez les listes ONU, UE, OFAC et les listes nationales en CSV, avec les colonnes `nom;alias;pays;programme;type`.
 - **Listes du GAFI** : celles fournies datent de juin 2026. Vérifiez-les après chaque plénière, puis mettez-les à jour dans Paramètres des risques.

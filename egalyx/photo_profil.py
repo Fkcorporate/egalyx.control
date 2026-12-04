@@ -4,20 +4,24 @@ egalyx/photo_profil.py — photo de profil de chaque utilisateur.
   - Chacun dépose ou retire sa photo depuis « Mon profil » (PNG, JPEG ou WebP, 2 Mo au plus).
   - L'image est recadrée en carré et réencodée en PNG 256 × 256 (Pillow) : aucun contenu malveillant ne passe,
     les métadonnées (position GPS de la photo…) sont supprimées. SVG refusé.
-  - Rangée dans instance/avatars/user_<id>.png ; servie seulement aux utilisateurs de la même organisation et
-    au super admin.
+  - Gardée EN BASE (table photos_profil) : avant, elle était un fichier instance/avatars/user_<id>.png, effacé à chaque
+    déploiement ou redémarrage sur Render sans disque persistant (« la photo ne se sauvegarde pas »). Une ancienne photo
+    encore présente sur le disque est reprise en base à sa première lecture.
+  - Servie seulement aux utilisateurs de la même organisation et au super admin.
   - Affichée dans l'en-tête, le menu mobile et le profil ; ailleurs, initiales sur fond coloré.
-Aucune nouvelle colonne en base : la présence du fichier suffit.
 """
 import io
+import logging
 import os
+from datetime import datetime
 
-from flask import Blueprint, abort, current_app, flash, redirect, request, send_file, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, request, send_file, url_for
 from flask_login import current_user
 
 from egalyx.commun import est_super_admin, journaliser
 
 bp = Blueprint('photo_profil', __name__, url_prefix='/compte/photo')
+journal = logging.getLogger(__name__)
 
 TAILLE_MAX = 2 * 1024 * 1024
 COTE = 256
@@ -65,15 +69,121 @@ def preparer(contenu):
     return sortie.getvalue()
 
 
+def _m():
+    import models
+    return models
+
+
+def _fichier_ancien(uid):
+    """Photo déposée avant le passage en base (fichier), ou None."""
+    try:
+        p = _chemin(uid)
+        return p if os.path.exists(p) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _ligne(uid):
+    m = _m()
+    return m.PhotoProfil.query.filter_by(user_id=int(uid)).first() if hasattr(m, 'PhotoProfil') else None
+
+
+def lire(uid):
+    """(octets PNG, date de mise à jour) ou (None, None). Reprend en base une photo restée sur le disque."""
+    try:
+        x = _ligne(uid)
+        if x is not None:
+            return x.donnees, x.updated_at
+    except Exception as e:  # noqa: BLE001
+        journal.warning('photo de profil : lecture en base impossible (%r)', e)
+        _annuler()
+        x = None
+    p = _fichier_ancien(uid)
+    if p is None:
+        return None, None
+    with open(p, 'rb') as f:
+        donnees = f.read()
+    quand = datetime.utcfromtimestamp(os.path.getmtime(p))
+    if ecrire(uid, donnees, quand):
+        _commit()
+    return donnees, quand
+
+
+def ecrire(uid, donnees, quand=None):
+    """Enregistre la photo en base (sans valider). Rend True si c'est fait ; à défaut, la garde en fichier."""
+    try:
+        m = _m()
+        x = _ligne(uid)
+        if x is None:
+            x = m.PhotoProfil(user_id=int(uid), donnees=donnees, updated_at=quand or datetime.utcnow())
+            m.db.session.add(x)
+        else:
+            x.donnees, x.updated_at = donnees, quand or datetime.utcnow()
+        m.db.session.flush()
+        _supprimer_fichier(uid)
+        return True
+    except Exception as e:  # noqa: BLE001  — table absente (migration non passée) : ancien comportement
+        journal.warning('photo de profil : enregistrement en base impossible, fichier utilisé (%r)', e)
+        _annuler()
+        with open(_chemin(uid), 'wb') as sortie:
+            sortie.write(donnees)
+        return False
+
+
+def retirer(uid):
+    try:
+        x = _ligne(uid)
+        if x is not None:
+            _m().db.session.delete(x)
+            _m().db.session.flush()
+    except Exception:  # noqa: BLE001
+        _annuler()
+    _supprimer_fichier(uid)
+
+
+def _supprimer_fichier(uid):
+    p = _fichier_ancien(uid)
+    if p:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
+def _annuler():
+    try:
+        _m().db.session.rollback()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _version(uid):
+    """Date de la photo (pour l'URL, donc le cache du navigateur), mémorisée le temps de la requête."""
+    cache = g.setdefault('_egalyx_photos', {}) if g else {}
+    if uid not in cache:
+        quand = None
+        try:
+            x = _ligne(uid)                     # « donnees » est différée : l'image n'est pas chargée ici
+            if x is not None:
+                quand = x.updated_at or datetime(2026, 1, 1)
+        except Exception:  # noqa: BLE001
+            _annuler()
+        if quand is None:
+            p = _fichier_ancien(uid)
+            quand = datetime.utcfromtimestamp(os.path.getmtime(p)) if p else None
+        cache[uid] = quand
+    return cache[uid]
+
+
 def photo_url(u):
     """URL de la photo (avec version pour le cache) ou None."""
     try:
         uid = getattr(u, 'id', None)
         if not uid:
             return None
-        p = _chemin(uid)
-        if os.path.exists(p):
-            return url_for('photo_profil.voir', uid=uid, v=int(os.path.getmtime(p)))
+        quand = _version(uid)
+        if quand is not None:
+            return url_for('photo_profil.voir', uid=uid, v=int(quand.timestamp()))
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -91,10 +201,7 @@ def deposer():
         abort(401)
     retour = request.form.get('retour') or request.referrer or url_for('profil_utilisateur')
     if request.form.get('retirer') == '1':
-        try:
-            os.remove(_chemin(current_user.id))
-        except OSError:
-            pass
+        retirer(current_user.id)
         journaliser('photo_profil_retiree', {})
         _commit()
         flash('Photo de profil retirée.', 'info')
@@ -108,8 +215,7 @@ def deposer():
     except ValueError as e:
         flash(str(e), 'warning')
         return redirect(retour)
-    with open(_chemin(current_user.id), 'wb') as sortie:
-        sortie.write(donnees)
+    ecrire(current_user.id, donnees)
     journaliser('photo_profil_modifiee', {})
     _commit()
     flash('Photo de profil enregistrée.', 'success')
@@ -133,16 +239,22 @@ def voir(uid):
         cible = db.session.get(User, uid)
         if cible is None or cible.client_id != getattr(current_user, 'client_id', None):
             abort(404)
-    p = _chemin(uid)
-    if not os.path.exists(p):
+    donnees, _quand = lire(uid)
+    if not donnees:
         abort(404)
-    r = send_file(p, mimetype='image/png', max_age=86400)
+    r = send_file(io.BytesIO(donnees), mimetype='image/png', max_age=86400)
     r.headers['X-Content-Type-Options'] = 'nosniff'
     return r
 
 
 def enregistrer(app):
     from egalyx.commun import exempter_controle_ancien
+    with app.app_context():                        # table créée au besoin (en plus de la migration 0021)
+        try:
+            m = _m()
+            m.PhotoProfil.__table__.create(m.db.engine, checkfirst=True)
+        except Exception:  # noqa: BLE001
+            pass
     app.register_blueprint(bp)
     exempter_controle_ancien(app, {'photo_profil.deposer', 'photo_profil.voir'})
     app.jinja_env.globals['photo_url'] = photo_url

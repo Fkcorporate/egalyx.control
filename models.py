@@ -22163,3 +22163,12 @@ class CorbeilleReglage(db.Model):
     admin_peut_supprimer = db.Column(db.Boolean, default=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+
+
+class PhotoProfil(db.Model):
+    """Photo de profil d'un utilisateur (PNG 256 × 256 déjà réencodé), gardée en base : elle survit aux déploiements
+    et aux redémarrages, avec ou sans disque persistant."""
+    __tablename__ = 'photos_profil'
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    donnees = db.deferred(db.Column(db.LargeBinary, nullable=False))   # chargée seulement pour servir l'image
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow)
