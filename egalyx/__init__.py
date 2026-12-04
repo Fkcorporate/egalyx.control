@@ -104,8 +104,14 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
         formation_conformite.enregistrer(app)
     except ImportError as e:
         _journal(f"⚠️ Formation à la conformité non chargée : {e}")
+    from egalyx import budget
+    budget.enregistrer(app)                         # contrôle budgétaire (finances publiques), module sur activation du super admin
+    from egalyx import options_client
+    options_client.enregistrer(app)                 # options réservées au super admin (pont budget → audit, vocabulaire « Inspection »…)
     from egalyx import assistant_donnees
     assistant_donnees.enregistrer(app)              # assistant : tous les outils pour l'IA, couverture d'audit, indicateurs
+    from egalyx import assistant_budget
+    assistant_budget.enregistrer(app)               # assistant : exécution budgétaire (option du super admin « budget_assistant »)
     from egalyx import photo_profil
     photo_profil.enregistrer(app)
     try:                                   # paquet facultatif : /ci (301 vers l'accueil), /debug/create-user-form (404)

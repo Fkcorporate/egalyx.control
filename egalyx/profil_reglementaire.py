@@ -90,7 +90,8 @@ SECTEURS = {
     'assurance': {'libelle': 'Assurance', 'icone': 'fa-umbrella', 'exemples': 'compagnies d’assurance vie et non-vie, courtiers, agents généraux'},
     'mines':     {'libelle': 'Mines, pétrole et énergie', 'icone': 'fa-helmet-safety', 'exemples': 'sociétés minières, pétrolières, production et distribution d’énergie'},
     'public':    {'libelle': 'Secteur public', 'icone': 'fa-landmark', 'exemples': 'ministères, collectivités, établissements et entreprises publics'},
-    'industrie': {'libelle': 'Industrie, commerce et distribution', 'icone': 'fa-industry', 'exemples': 'usines, agro-industrie, négoce, grande distribution, BTP'},
+    'industrie': {'libelle': 'Industrie, commerce et distribution', 'icone': 'fa-industry', 'exemples': 'usines, agro-industrie, négoce, grande distribution'},
+    'btp':       {'libelle': 'BTP et travaux publics', 'icone': 'fa-trowel-bricks', 'exemples': 'entreprises de construction, génie civil, routes, ouvrages d’art, promotion immobilière'},
     'telecom':   {'libelle': 'Télécoms et numérique', 'icone': 'fa-tower-cell', 'exemples': 'opérateurs, fournisseurs d’accès, services numériques'},
     'sante':     {'libelle': 'Santé', 'icone': 'fa-hospital', 'exemples': 'hôpitaux, cliniques, laboratoires, pharmacies, mutuelles de santé'},
     'ong':       {'libelle': 'ONG et projets de développement', 'icone': 'fa-hands-holding-circle', 'exemples': 'ONG, associations, projets financés par des bailleurs'},
@@ -213,19 +214,29 @@ def test_pour(t, code):
     return c
 
 
-def tests(cid):
+def tous_les_tests(cid):
     from egalyx import analyse_moteur as am
     code = code_profil(cid)
     return [test_pour(t, code) for t in am.TESTS]
 
 
+def tests(cid):
+    """Tests proposés à l'organisation : les contrôles budgétaires seulement si le super admin a activé l'option."""
+    liste = tous_les_tests(cid)
+    try:
+        from egalyx import budget_missions
+        return budget_missions.filtrer_tests(cid, liste)
+    except Exception:  # noqa: BLE001
+        return [t for t in liste if not t['code'].startswith('BUD_')]
+
+
 def tests_par_code(cid):
-    return {t['code']: t for t in tests(cid)}
+    return {t['code']: t for t in tous_les_tests(cid)}       # tous : une analyse ancienne reste lisible si l'option est retirée
 
 
 def defauts_tests(cid):
     """{code_test: {param: défaut du profil}} pour am.executer."""
-    return {t['code']: {pc: d for pc, _l, d, _a in t['params']} for t in tests(cid)}
+    return {t['code']: {pc: d for pc, _l, d, _a in t['params']} for t in tous_les_tests(cid)}
 
 
 def contexte_ia(cid):

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Pilotage e-learning — Super admin{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_formation_styles.html" %}<style>
+  .fp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+  .fp-table th { font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--fx-doux, #64748b); font-weight: 700;
+                 padding: .55rem .6rem; border-bottom: 1px solid var(--fx-ligne, #e2e8f0); white-space: nowrap; }
+  .fp-table td { padding: .7rem .6rem; border-bottom: 1px solid var(--fx-ligne, #e2e8f0); vertical-align: middle; }
+  .fp-table tr:target td { background: color-mix(in srgb, var(--fc, #2563eb) 7%, transparent); }
+  .fp-org { font-weight: 700; color: var(--fx-encre, #0f172a); }
+  .fp-sous { font-size: .78rem; color: var(--fx-doux, #64748b); }
+  .fp-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fp-barre { height: 6px; border-radius: 999px; background: var(--fx-ligne, #e2e8f0); overflow: hidden; min-width: 70px; margin-top: .3rem; }
+  .fp-barre > span { display: block; height: 100%; background: var(--fc, #2563eb); }
+  .fp-actions { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; }
+  .fp-actions form { display: inline-flex; gap: .35rem; align-items: center; }
+  .fp-actions .form-select { width: auto; max-width: 200px; }
+  .fp-alerte { color: #b91c1c; font-weight: 700; }
+  .fp-secteurs { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .fp-secteurs span { font-size: .8rem; border: 1px solid var(--fx-ligne, #e2e8f0); border-radius: 999px; padding: .25rem .65rem; background: var(--fx-fond, #f8fafc); }
+  .fp-secteurs b { margin-left: .25rem; }
+</style>{% endblock %}
+{% block content %}
+<div class="container fx" style="max-width: 1280px;">
+  <section class="fx-couv fg-tete">
+    <div class="fg-tete-haut">
+      <div>
+        <span class="fx-puce"><i class="fas fa-crown" aria-hidden="true"></i>Super admin</span>
+        <h1>Pilotage e-learning</h1>
+        <p class="sous">L’e-learning de toutes les organisations : ouverture du module, secteur d’activité, formations recommandées installées en un clic, suivi des validations.</p>
+      </div>
+      <div class="fg-actions"><a class="fg-btn-clair" href="{{ url_for('formation_conformite.bib_admin') }}"><i class="fas fa-book-open" aria-hidden="true"></i>Bibliothèque de formation</a></div>
+    </div>
+    <div class="fm-chiffres">
+      <div><b>{{ totaux.ouverts }}</b><span>organisation{{ 's' if totaux.ouverts > 1 }} avec l’e-learning</span></div>
+      <div><b>{{ totaux.modules }}</b><span>modules publiés</span></div>
+      <div><b>{{ totaux.campagnes }}</b><span>campagnes en cours</span></div>
+      <div><b>{{ (totaux.taux ~ ' %') if totaux.taux is not none else '—' }}</b><span>formations validées ({{ totaux.reussi }}/{{ totaux.affectations }})</span></div>
+      <div><b class="{{ 'alerte' if totaux.retard }}">{{ totaux.retard }}</b><span>en retard</span></div>
+    </div>
+  </section>
+
+  {% call pg.carte('Organisations') %}
+    {% if lignes %}
+    <div class="table-responsive">
+    <table class="fp-table">
+      <thead><tr><th>Organisation</th><th>E-learning</th><th>Secteur</th><th class="fp-num">Modules</th><th class="fp-num">Campagnes</th>
+        <th>Validation</th><th class="fp-num">En retard</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+      {% for x in lignes %}{% set cl = x.client %}
+        <tr id="client-{{ cl.id }}">
+          <td><div class="fp-org">{{ cl.nom }}</div><div class="fp-sous">{{ cl.reference or '' }} · {{ PROFILS.get(x.profil, x.profil) }}{% if not cl.is_active %} · <span class="fp-alerte">inactive</span>{% endif %}</div></td>
+          <td>{% if x.actif %}<span class="fg-etat publie">Ouvert</span>{% else %}<span class="fg-etat brouillon">Fermé</span>{% endif %}</td>
+          <td>
+            <form method="POST" class="d-flex gap-1 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="client_id" value="{{ cl.id }}">
+              <label class="visually-hidden" for="sect-{{ cl.id }}">Secteur de {{ cl.nom }}</label>
+              <select class="form-select form-select-sm" id="sect-{{ cl.id }}" name="secteur" style="min-width: 190px; max-width: 240px;">
+                <option value="">— Non précisé —</option>
+                {% for code, s in SECTEURS.items() %}<option value="{{ code }}" {{ 'selected' if x.secteur == code }}>{{ s.libelle }}</option>{% endfor %}
+              </select>
+              <button class="btn btn-sm btn-outline-secondary" name="action" value="secteur" title="Enregistrer le secteur"><i class="fas fa-check" aria-hidden="true"></i><span class="visually-hidden">Enregistrer</span></button>
+            </form>
+          </td>
+          <td class="fp-num">{{ x.modules }}{% if x.maj %}<div class="fp-sous">{{ x.maj }} mise{{ 's' if x.maj > 1 }} à jour dispo.</div>{% endif %}
+            {% if x.a_installer %}<div class="fp-sous">{{ x.a_installer }} recommandé{{ 's' if x.a_installer > 1 }} à installer</div>{% endif %}</td>
+          <td class="fp-num">{{ x.campagnes }}</td>
+          <td>{% if x.taux is not none %}<span class="fp-num">{{ x.taux }} %</span> <span class="fp-sous">({{ x.reussi }}/{{ x.affectations }})</span>
+                <div class="fp-barre"><span style="width: {{ x.taux }}%"></span></div>{% else %}<span class="fp-sous">—</span>{% endif %}</td>
+          <td class="fp-num">{% if x.retard %}<span class="fp-alerte">{{ x.retard }}</span>{% else %}0{% endif %}</td>
+          <td>
+            <div class="fp-actions">
+              <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="client_id" value="{{ cl.id }}">
+                {% if x.actif %}
+                  {% if x.a_installer %}<button class="btn btn-sm btn-primary" name="action" value="installer" title="Importe les formations de la bibliothèque qui conviennent à son pays et à son secteur, publiées et prêtes à lancer"><i class="fas fa-download me-1" aria-hidden="true"></i>Installer {{ x.a_installer }} formation{{ 's' if x.a_installer > 1 }}</button>{% endif %}
+                  <button class="btn btn-sm btn-outline-danger" name="action" value="desactiver" onclick="return confirm('Fermer l’e-learning pour {{ cl.nom|e }} ? Les modules, campagnes et validations sont conservés.');">Fermer</button>
+                {% else %}
+                  <button class="btn btn-sm btn-success" name="action" value="activer"><i class="fas fa-power-off me-1" aria-hidden="true"></i>Ouvrir l’e-learning</button>
+                {% endif %}
+              </form>
+              {% if url_exists('modules_client.page') %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('modules_client.page', client_id=cl.id) }}" title="Tous les modules de l’organisation"><i class="fas fa-puzzle-piece" aria-hidden="true"></i><span class="visually-hidden">Modules</span></a>{% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}{{ pg.vide('Aucune organisation.', 'fa-building') }}{% endif %}
+  {% endcall %}
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      {% call pg.carte('Formations métier par secteur') %}
+        <div class="fp-secteurs">
+          {% for code, s in SECTEURS.items() %}<span><i class="fas {{ s.icone }} me-1 text-secondary" aria-hidden="true"></i>{{ s.libelle }}<b>{{ par_secteur.get(code, 0) }}</b></span>{% endfor %}
+        </div>
+        <p class="small text-secondary mt-3 mb-0">Le socle commun (contrôle interne, conformité, qualité) s’ajoute pour tous les secteurs. Un secteur sans formation métier se complète depuis la bibliothèque.</p>
+      {% endcall %}
+    </div>
+    <div class="col-lg-6">
+      {% call pg.carte('Comment ça marche') %}
+        <ol class="small mb-0 ps-3">
+          <li><strong>Ouvrir l’e-learning</strong> : le module devient visible pour l’organisation ; ses administrateurs reçoivent les droits de gestion.</li>
+          <li><strong>Secteur</strong> : il détermine les formations métier proposées en premier (le pays vient du profil réglementaire).</li>
+          <li><strong>Installer</strong> : les formations recommandées sont copiées chez le client, publiées, prêtes à lancer. Il peut les adapter.</li>
+          <li>Quand vous publiez une nouvelle version dans la bibliothèque, le client voit « Nouvelle version disponible » et la reprend s’il le souhaite.</li>
+          <li>Les campagnes, relances et attestations restent gérées par l’organisation elle-même.</li>
+        </ol>
+      {% endcall %}
+    </div>
+  </div>
+</div>
+{% endblock %}

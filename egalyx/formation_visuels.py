@@ -15,6 +15,8 @@ THEMES = {
     'fraude':           ('#B91C1C', '#FCA5A5', 'fa-user-secret'),
     'hse':              ('#15803D', '#86EFAC', 'fa-helmet-safety'),
     'metier':           ('#0369A1', '#7DD3FC', 'fa-briefcase'),
+    'qualite':          ('#0E7490', '#67E8F9', 'fa-award'),
+    'finances_publiques': ('#1E3A8A', '#93C5FD', 'fa-landmark'),
     'autre':            ('#334155', '#94A3B8', 'fa-book-open'),
 }
 
@@ -115,6 +117,24 @@ _DESSINS = {
     <path d="M266 84 l7 7 l13 -14 M266 120 l7 7 l13 -14 M266 156 l7 7 l13 -14" stroke-width="4"/>
     <path d="M298 86 h32 M298 122 h32 M298 158 h24" opacity=".7"/>
   </g>''',
+    'qualite': '''
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="130" cy="110" r="50" fill="#fff" fill-opacity=".16" stroke-width="4"/>
+    <path d="M108 110 l16 16 l30 -32" stroke-width="6"/>
+    <path d="M104 156 l-14 50 l24 -10 l14 22 l12 -48 M156 156 l14 50 l-24 -10 l-14 22" fill="#fff" fill-opacity=".12"/>
+    <path d="M242 190 v-40 h26 v40 M276 190 v-70 h26 v70 M310 190 v-100 h26 v100" fill="#fff" fill-opacity=".2"/>
+    <path d="M236 190 h108" opacity=".7"/>
+    <path d="M246 108 l30 -22 l26 14 l36 -36" stroke-width="4"/>
+  </g>''',
+    'finances_publiques': '''
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 92 L150 54 L230 92 Z" fill="#fff" fill-opacity=".22" stroke-width="4"/>
+    <path d="M86 104 v64 M118 104 v64 M150 104 v64 M182 104 v64 M214 104 v64" stroke-width="6" opacity=".8"/>
+    <path d="M70 180 h160 M62 194 h176" stroke-width="4"/>
+    <rect x="262" y="70" width="84" height="110" rx="8" fill="#fff" fill-opacity=".16"/>
+    <path d="M278 96 h52 M278 118 h52 M278 140 h34" opacity=".7"/>
+    <path d="M280 162 l8 8 l16 -16" stroke-width="4"/>
+  </g>''',
     'autre': '''
   <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
     <path d="M200 70 C 170 56, 128 56, 100 66 V184 C 128 174, 170 174, 200 188 Z" fill="#fff" fill-opacity=".14"/>
@@ -126,6 +146,7 @@ _DESSINS = {
 
 COURTS = {'controle_interne': 'Contrôle interne', 'lcb_ft': 'LCB-FT', 'anticorruption': 'Anticorruption', 'donnees': 'Données personnelles',
           'cyber': 'Cybersécurité', 'ethique': 'Éthique', 'fraude': 'Fraude', 'hse': 'Santé et sécurité', 'metier': 'Métier',
+          'qualite': 'Qualité', 'finances_publiques': 'Finances publiques',
           'autre': 'Formation'}
 
 

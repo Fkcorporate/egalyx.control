@@ -1,6 +1,7 @@
 """
 egalyx/demo.py — organisation de démonstration complète, en un clic (super admin) ou par
-`flask creer-demo`.
+`flask creer-demo` (ou `flask creer-demo --ministere` : administration publique
+avec directions régionales et qualité, voir egalyx/demo_ministere.py).
 
 « Sahel Finance (démonstration) » : établissement fictif présent en Côte d'Ivoire et au Sénégal,
 avec organisation, utilisateurs, cartographies, risques évalués sur 6 mois (tendances visibles),
@@ -355,7 +356,11 @@ def page():
     from models import db, Client
     if request.method == 'POST':
         try:
-            client, ids, rapport = creer_demo(db)
+            if request.form.get('scenario') == 'ministere':
+                from egalyx.demo_ministere import creer_demo_ministere
+                client, ids, rapport = creer_demo_ministere(db)
+            else:
+                client, ids, rapport = creer_demo(db)
         except Exception as e:
             db.session.rollback()
             flash(f'Démonstration non créée : {e}', 'danger')
@@ -368,11 +373,18 @@ def page():
 def enregistrer(app):
     app.register_blueprint(bp)
 
+    import click
+
     @app.cli.command('creer-demo')
-    def _cli_demo():
+    @click.option('--ministere', is_flag=True, help='Administration publique avec directions régionales et module qualité.')
+    def _cli_demo(ministere):
         """Crée une organisation de démonstration complète (données fictives)."""
         from models import db
-        client, ids, rapport = creer_demo(db)
+        if ministere:
+            from egalyx.demo_ministere import creer_demo_ministere
+            client, ids, rapport = creer_demo_ministere(db)
+        else:
+            client, ids, rapport = creer_demo(db)
         print(f"✅ Organisation de démonstration : {client.nom} ({client.reference})")
         for nom, ok, detail in rapport:
             print(f"  {'✅' if ok else '⚠️ '} {nom} : {detail}")

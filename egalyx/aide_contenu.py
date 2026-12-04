@@ -814,6 +814,47 @@ ARTICLES = [
       perms=['can_use_analyse_donnees'],
       questions=['analyse de donnees', 'importer les donnees fournisseurs', 'detecter les doublons de factures', 'loi de benford']),
 
+    A('controle_budgetaire', 'controle', 'Contrôle budgétaire (finances publiques)',
+      'Menu **Finances publiques > Contrôle budgétaire**, si le module a été attribué à votre organisation par Egalyx. '
+      'Vous importez l’export de votre système d’exécution budgétaire (une ligne par engagement) : Egalyx contrôle la chaîne '
+      'engagement → liquidation → mandat → paiement, présente l’exécution par programme et par direction, et signale les anomalies.',
+      etapes=['**Programmes** : ajoutez vos programmes (code tel qu’il figure dans l’export, libellé, responsable, crédits ouverts). '
+              'Ceux présents dans le fichier sans fiche sont créés automatiquement à l’import.',
+              '**Importer et contrôler** : choisissez le fichier Excel ou CSV, l’exercice et la date d’extraction. Les colonnes sont '
+              'reconnues d’après leur nom ; sinon, associez-les. Seuls le programme, le n° et la date d’engagement, le montant engagé '
+              'et le bénéficiaire sont obligatoires ; chaque colonne en plus active d’autres contrôles. Le **modèle d’export** donne '
+              'la liste des colonnes.',
+              '**Résultats** : crédits, engagé, payé, taux d’engagement et d’exécution, délai moyen de paiement, arriérés, par '
+              'programme et par direction ; puis les 12 contrôles, chacun avec ses anomalies (ligne du fichier, montant, constat).',
+              '**Réglages** : adaptez les seuils (seuil de mise en concurrence, délai d’arriéré, jours fériés…) puis relancez.',
+              '**Alimenter les indicateurs** : crée les indicateurs de chaque programme (taux d’exécution, taux d’engagement, délai de '
+              'paiement, arriérés, anomalies) et y enregistre les valeurs ; à refaire à chaque import pour suivre l’évolution.',
+              '**Cartographie des risques budgétaires** : 13 risques types avec leurs contrôles, reliés aux contrôles automatiques.'],
+      notes=['Les 12 contrôles : paiement avant engagement, liquidation avant service fait, visa tardif ou absent, engagements '
+             'supérieurs aux crédits, doubles paiements, fractionnement sous le seuil, bénéficiaire payé sur plusieurs comptes, '
+             'arriérés, paiements tardifs, payé supérieur à l’engagé, engagements de fin d’exercice, paiements le week-end ou un jour férié.',
+             'Un contrôle dont la colonne manque est « non applicable » et indique la colonne à ajouter. Une date ou un montant '
+             'illisible n’est jamais deviné : la ligne est écartée du contrôle concerné.',
+             'Le fichier reçoit une empreinte SHA-256 ; les données sont chiffrées si la clé de chiffrement est configurée.',
+             'Droits : « Voir le contrôle budgétaire » (lecture, export) et « Gérer le contrôle budgétaire » (programmes, imports, '
+             'indicateurs) ; l’administrateur de l’organisation a les deux.',
+             'Egalyx n’exécute pas le budget : il contrôle l’export du système d’exécution, qui reste la référence.',
+             '**Réglages du module** (options) : utiliser ou non les contrôles automatiques — désactivés, le module présente seulement '
+             'l’exécution par programme et par direction — et choisir lesquels ; à l’enregistrement, les contrôles déjà réalisés sont recalculés.',
+             '**Accès selon le périmètre** (option, désactivée par défaut) : une personne dont le périmètre est sa direction ou son service ne '
+             'voit que les lignes de sa direction (son pôle : les directions du pôle) — synthèse, anomalies et export. La correspondance entre '
+             'vos directions et la colonne « Direction / région » du fichier est proposée d’après les noms et se corrige dans les réglages. '
+             'L’administrateur garde la vue complète.',
+             '**Options activées par Egalyx** (selon votre contrat) : « Créer les constats » des anomalies cochées dans une mission ouverte, '
+             'et « Préparer une mission » d’inspection pour une direction avec ses anomalies à vérifier ; les contrôles budgétaires dans '
+             'l’analyse de données des missions ; le vocabulaire « Inspection » dans les écrans ; « Déclarer en incidents » les anomalies '
+             'cochées (registre des incidents, une anomalie n’est jamais déclarée deux fois) ; « Former » une direction en anomalie '
+             '(campagne d’e-learning préremplie) ; les notifications de fin de contrôle (gestionnaires et responsables de programme) ; '
+             'la section « Exécution budgétaire » du rapport au comité et sa carte dans le tableau de bord stratégique ; les questions '
+             'sur l’exécution budgétaire posées à l’assistant (dans la limite de ce que vous pouvez voir).'],
+      mots=['budget', 'budgetaire', 'finances publiques', 'programme', 'engagement', 'liquidation', 'mandat', 'ordonnancement',
+            'paiement', 'credits', 'execution', 'arrieres', 'fractionnement', 'controle financier', 'visa', 'budget programme'],
+      perms=['can_view_budget', 'can_manage_budget']),
     A('formation_conformite', 'conformite', 'Former le personnel à la conformité (e-learning)',
       'Menu **Conformité > Formations conformité**. Vous créez des modules (un texte à lire, une vidéo si besoin, puis un quiz) '
       'et vous lancez des campagnes : chaque personne concernée reçoit une notification et suit la formation depuis **Mes formations**. '
@@ -844,7 +885,17 @@ ARTICLES = [
              'Côté participant, chaque chapitre s’affiche comme une page, avec la progression à gauche ; le quiz se passe une question '
              'à la fois. La lecture reprend là où la personne s’était arrêtée.',
              '**Relances automatiques** 7 jours avant, la veille, puis 1 et 7 jours après la date limite (notification et e-mail) ; '
-             'désactivables par campagne. Une campagne peut alimenter chaque jour un **KRI** (% de personnes qui n’ont pas validé).'],
+             'désactivables par campagne. Une campagne peut alimenter chaque jour un **KRI** (% de personnes qui n’ont pas validé).',
+             '**Selon la fonction** : une campagne peut viser l’encadrement (y compris les responsables de direction ou de service), '
+             'les agents ou les fonctions de contrôle, éventuellement dans certaines directions. Pour un parcours, chaque module peut '
+             'ne viser que son public (par exemple le budget-programme pour l’encadrement seulement).',
+             '**Inscription automatique** : cochée, la campagne ajoute et prévient dans l’heure les nouvelles personnes qui correspondent '
+             'à sa cible (nouvel arrivant, changement de direction), jusqu’à la date limite.',
+             '**Former** depuis une non-conformité qualité ou un incident : la campagne est préremplie (direction concernée) et reste '
+             'reliée à la fiche, qui affiche les formations lancées et leur taux de validation.',
+             'Parcours **qualité** (démarche qualité, réclamations) pour tous ; formations métier **finances publiques** (chaîne de la '
+             'dépense, budget-programme, régies, pièces justificatives, accueil des usagers) et **BTP** (sécurité sur chantier, '
+             'sous-traitance, situations de travaux, réception, corruption, matériel et carburant).'],
       mots=['formation', 'e-learning', 'elearning', 'quiz', 'bibliotheque', 'parcours', 'attestation pdf', 'certificat', 'sensibilisation', 'campagne', 'module', 'attestation', 'lcb-ft', 'blanchiment',
             'anticorruption', 'sapin', 'rgpd', 'cybersecurite', 'phishing', 'ethique', 'mes formations', 'relance', 'preuve'],
       perms=['can_manage_formation_conformite', 'can_view_formation_conformite'],
@@ -1247,7 +1298,8 @@ ARTICLES = [
 
     A('dashboard_strategique', 'pilotage', 'Tableau de bord stratégique (direction)',
       'Vue consolidée pour la direction : évolution des risques sur 12 mois, comparaison à 90 jours, risques hors appétence, '
-      'priorités ; filtres par pays, pôle, direction.',
+      'priorités ; filtres par pays, pôle, direction. Comme le rapport au comité, il ne présente que les modules ouverts à votre '
+      'organisation (par exemple, pas de bloc « Incidents » si le module Incidents ne vous est pas attribué).',
       mots=['strategique', 'direction', 'comite', 'consolide', 'evolution', 'tendance', 'tableau', 'bord', 'dg'],
       liens=[('Tableau de bord stratégique', 'tableau_de_bord_strategique')],
       perms=['can_view_tableau_bord_strategique']),

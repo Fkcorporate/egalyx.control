@@ -18,7 +18,35 @@ PARCOURS = {
     'controle_interne': ('Parcours contrôle interne', 'Des bases du contrôle interne aux plans d’action, avec la mise en pratique dans Egalyx'),
     'conformite': ('Parcours conformité', 'Les formations réglementaires et de sensibilisation à suivre par le personnel'),
     'metier': ('Parcours métier', 'Les risques propres à votre secteur d’activité : fraude, sécurité, règles du métier'),
+    'qualite': ('Parcours qualité', 'La démarche qualité au quotidien : processus, réclamations, amélioration continue'),
 }
+
+
+# Public visé par un module (champ « publics » : 'tous' ou codes séparés par des virgules). Sert à proposer le module en
+# premier aux bonnes personnes et, au lancement d'une campagne « selon la fonction », à ne viser que ces personnes.
+# Encadrement = rôles ci-dessous + toute personne responsable d'une direction ou d'un service dans la structure.
+PUBLICS = {
+    'encadrement': ('Encadrement', 'directeurs, chefs de service, managers'),
+    'agents': ('Agents et opérationnels', 'personnel qui exécute les opérations au quotidien'),
+    'controle': ('Fonctions de contrôle', 'auditeurs, conformité, contrôle interne, gestion des risques'),
+}
+ROLES_PUBLIC = {
+    'encadrement': {'admin', 'manager'},
+    'agents': {'utilisateur', 'consultant'},
+    'controle': {'auditeur', 'compliance'},
+}
+
+
+def publics_du_module(obj):
+    """Codes de public d'un module (ensemble vide = tout le monde)."""
+    brut = (getattr(obj, 'publics', None) if not isinstance(obj, dict) else obj.get('publics')) or 'tous'
+    return set() if brut.strip() == 'tous' else {x.strip() for x in brut.split(',') if x.strip() in PUBLICS}
+
+
+def lire_publics(valeurs):
+    """Liste saisie → valeur stockée ('tous' si rien ou tout est coché)."""
+    codes = [c for c in PUBLICS if c in set(valeurs or [])]
+    return ','.join(codes) if codes and len(codes) < len(PUBLICS) else 'tous'
 
 
 def _q(texte, choix, bonnes, explication=''):
@@ -575,16 +603,19 @@ Décrivez des **faits précis** (quoi, quand, où, qui), joignez les éléments 
 ]
 
 from egalyx.formation_bibliotheque_metiers import MODULES_METIERS  # noqa: E402
+from egalyx.formation_bibliotheque_lot3 import MODULES_LOT3  # noqa: E402
 from egalyx.profil_reglementaire import SECTEURS  # noqa: E402
 
-MODULES += MODULES_METIERS
+MODULES += MODULES_METIERS + MODULES_LOT3
 for _m in MODULES:
     _m.setdefault('secteurs', 'tous')
+    _m.setdefault('publics', 'tous')
 
 CODES = {m['code'] for m in MODULES}
 assert len(CODES) == len(MODULES)
 for _m in MODULES:
     assert _m['parcours'] in PARCOURS and _m['profil'] in ('tous', 'uemoa', 'france'), _m['code']
     assert _m['secteurs'] == 'tous' or all(x in SECTEURS for x in _m['secteurs'].split(',')), _m['code']
+    assert _m['publics'] == 'tous' or all(x in PUBLICS for x in _m['publics'].split(',')), _m['code']
     for _x in _m['questions']:
         assert _x['bonnes'] and all(0 <= b < len(_x['choix']) for b in _x['bonnes']), (_m['code'], _x['texte'])

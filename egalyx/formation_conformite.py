@@ -34,7 +34,8 @@ MAX_QUESTIONS, MAX_CHOIX = 50, 8
 CATEGORIES = [('lcb_ft', 'Lutte contre le blanchiment (LCB-FT)'), ('anticorruption', 'Anticorruption'),
               ('donnees', 'Protection des données (RGPD)'), ('cyber', 'Cybersécurité'), ('ethique', 'Éthique et alerte'),
               ('controle_interne', 'Contrôle interne'), ('fraude', 'Prévention de la fraude'),
-              ('hse', 'Santé, sécurité et environnement'), ('metier', 'Règles du métier'), ('autre', 'Autre')]
+              ('hse', 'Santé, sécurité et environnement'), ('metier', 'Règles du métier'), ('qualite', 'Qualité et service aux usagers'),
+              ('finances_publiques', 'Finances publiques'), ('autre', 'Autre')]
 CATEGORIE = dict(CATEGORIES)
 STATUTS = {'a_faire': 'À faire', 'en_cours': 'Commencé', 'reussi': 'Validé', 'en_retard': 'En retard'}
 
@@ -141,10 +142,11 @@ def _encadre(lignes):
 def rendre_contenu(texte):
     """Texte simple → HTML sûr : « ## » titre, « - » liste, « 1. » liste numérotée, **gras**, lignes vides = paragraphes,
     « > À retenir : … » (ou Attention, Exemple, Bon à savoir, Astuce, À éviter) = encadré,
-    « ![légende](https://…) » seul sur sa ligne = image (adresses https uniquement)."""
+    « ![légende](https://…) » seul sur sa ligne = image (adresses https uniquement),
+    « | a | b | » = tableau (la première ligne est l'en-tête)."""
     if not texte:
         return Markup('')
-    html, liste, para, citation = [], None, [], []
+    html, liste, para, citation, tableau = [], None, [], [], []
 
     def fermer_para():
         if para:
@@ -162,8 +164,25 @@ def rendre_contenu(texte):
             html.append(_encadre(citation))
             citation.clear()
 
+    def fermer_tableau():
+        if tableau:
+            lignes = [[c.strip() for c in t.strip().strip('|').split('|')] for t in tableau]
+            lignes = [l for l in lignes if not all(re.fullmatch(r':?-{2,}:?', c) for c in l if c)]   # ligne « |---|---| »
+            tete, corps = lignes[0], lignes[1:]
+            h = ['<div class="fe-tableau"><table><thead><tr>'] + [f'<th scope="col">{_ligne(c)}</th>' for c in tete] + ['</tr></thead><tbody>']
+            for l in corps:
+                h.append('<tr>' + ''.join(f'<td>{_ligne(c)}</td>' for c in l) + '</tr>')
+            h.append('</tbody></table></div>')
+            html.append(''.join(h))
+            tableau.clear()
+
     for brut in texte.replace('\r\n', '\n').split('\n'):
         ligne = brut.strip()
+        if ligne.startswith('|') and ligne.endswith('|') and len(ligne) > 2:
+            fermer_para(); fermer_liste(); fermer_citation()
+            tableau.append(ligne)
+            continue
+        fermer_tableau()
         if ligne.startswith('>'):
             fermer_para(); fermer_liste()
             citation.append(ligne.lstrip('>').strip())
@@ -196,7 +215,7 @@ def rendre_contenu(texte):
             continue
         fermer_liste()
         para.append(ligne)
-    fermer_citation(); fermer_para(); fermer_liste()
+    fermer_citation(); fermer_tableau(); fermer_para(); fermer_liste()
     return Markup('\n'.join(html))
 
 
@@ -277,6 +296,15 @@ def utilisateurs_cibles(cid, cible):
     if hasattr(m.User, 'is_blocked'):
         q = q.filter((m.User.is_blocked.is_(False)) | (m.User.is_blocked.is_(None)))
     genre, valeurs = (cible or {}).get('type', 'tous'), (cible or {}).get('valeurs') or []
+    if genre == 'publics':
+        dirs = [int(v) for v in (cible or {}).get('directions') or [] if str(v).isdigit()]
+        if dirs:
+            q = q.filter(m.User.direction_id.in_(dirs))
+        codes = {str(v) for v in valeurs}
+        tous = q.order_by(m.User.nom, m.User.prenom, m.User.username).all()
+        if not codes:
+            return tous
+        return [u for u in tous if codes & publics_de_la_personne(u, cid)]
     if genre == 'directions':
         q = q.filter(m.User.direction_id.in_([int(v) for v in valeurs if str(v).isdigit()] or [-1]))
     elif genre == 'roles':
@@ -284,6 +312,39 @@ def utilisateurs_cibles(cid, cible):
     elif genre == 'utilisateurs':
         q = q.filter(m.User.id.in_([int(v) for v in valeurs if str(v).isdigit()] or [-1]))
     return q.order_by(m.User.nom, m.User.prenom, m.User.username).all()
+
+
+def _responsables(cid):
+    """Identifiants des personnes qui dirigent une direction ou un service (structure), mis en cache par requête."""
+    from flask import g, has_app_context
+    cle = f'_formation_responsables_{cid}'
+    if has_app_context() and hasattr(g, cle):
+        return getattr(g, cle)
+    m = _m()
+    ids = set()
+    for nom in ('Direction', 'Service', 'Pole'):
+        modele = getattr(m, nom, None)
+        if modele is None or not hasattr(modele, 'responsable_id'):
+            continue
+        try:
+            q = modele.query.filter(modele.responsable_id.isnot(None))
+            if hasattr(modele, 'client_id'):
+                q = q.filter(modele.client_id == cid)
+            ids |= {x.responsable_id for x in q.all()}
+        except Exception:  # noqa: BLE001
+            continue
+    if has_app_context():
+        setattr(g, cle, ids)
+    return ids
+
+
+def publics_de_la_personne(u, cid=None):
+    """Publics auxquels appartient une personne : par son rôle, et « encadrement » si elle dirige une entité."""
+    from egalyx.formation_bibliotheque import ROLES_PUBLIC
+    res = {code for code, roles in ROLES_PUBLIC.items() if (getattr(u, 'role', None) or '') in roles}
+    if getattr(u, 'is_client_admin', False) or u.id in _responsables(cid or getattr(u, 'client_id', None)):
+        res.add('encadrement')
+    return res
 
 
 def _notifier(cid, uids, titre, message, campagne_id, urgence='normal'):
@@ -399,6 +460,8 @@ def module_form(mid=None):
         mod.duree_minutes = max(1, min(600, f.get('duree_minutes', type=int) or 15))
         mod.score_min = max(0, min(100, f.get('score_min', type=int) if f.get('score_min') not in (None, '') else 80))
         mod.questions = questions
+        from egalyx.formation_bibliotheque import lire_publics
+        mod.publics = lire_publics(f.getlist('publics'))
         if not nouveau and mod.statut == 'publie' and avant != (mod.contenu, mod.questions):
             mod.version = (mod.version or 1) + 1
         if f.get('action') == 'publier':
@@ -499,8 +562,17 @@ def campagne_form():
         code_parcours = choix.split(':', 1)[1] if choix.startswith('parcours:') else None
         mod = next((x for x in modules if str(x.id) == choix), None)
         titre = (f.get('titre') or '').strip()[:200] or (mod.titre if mod else '')
-        genre = f.get('cible_type') if f.get('cible_type') in ('tous', 'directions', 'roles', 'utilisateurs') else 'tous'
+        genre = f.get('cible_type') if f.get('cible_type') in ('tous', 'directions', 'roles', 'utilisateurs', 'publics') else 'tous'
         valeurs = f.getlist('cible_' + genre) if genre != 'tous' else []
+        if genre == 'publics':
+            valeurs = [v for v in valeurs if v in fbib.PUBLICS]
+        cible = {'type': genre, 'valeurs': valeurs}
+        if genre == 'publics':
+            cible['directions'] = [v for v in f.getlist('cible_publics_directions') if v.isdigit()]
+        inscription = f.get('inscription_auto') == '1'
+        from egalyx import formation_lot3 as lot3
+        orig = lot3.lire_origine(f.get('origine'), cid)
+        adapter = f.get('adapter_public') == '1' and genre in ('tous', 'directions')
         limite = None
         if f.get('date_limite'):
             try:
@@ -522,21 +594,27 @@ def campagne_form():
                     mp, _nouveau = lot2.importer(cid, b)
                     if mp.statut != 'publie':
                         continue
+                    cible_mod = cible
+                    pubs = fbib.publics_du_module(mp)
+                    if adapter and pubs:
+                        # chaque module ne vise que son public (dans les directions choisies, s'il y en a)
+                        cible_mod = {'type': 'publics', 'valeurs': sorted(pubs), 'directions': valeurs if genre == 'directions' else []}
                     c = m.CampagneFormationConformite(client_id=cid, module_id=mp.id, titre=f'{fbib.PARCOURS[code_parcours][0]} — {mp.titre}'[:200],
                                                       message=(f.get('message') or '').strip()[:2000], date_limite=limite,
-                                                      cible={'type': genre, 'valeurs': valeurs}, statut='active', relances_auto=relances,
-                                                      kri_id=kri_id, created_by=current_user.id)
+                                                      cible=cible_mod, statut='active', relances_auto=relances,
+                                                      inscription_auto=inscription, kri_id=kri_id, created_by=current_user.id)
                     m.db.session.add(c)
                     m.db.session.flush()
                     total = max(total, synchroniser(c))
                     lancees.append(c.id)
-                journaliser('formation_parcours_lance', {'parcours': code_parcours, 'campagnes': lancees, 'personnes': total}, client_id=cid)
+                journaliser('formation_parcours_lance', {'parcours': code_parcours, 'campagnes': lancees, 'personnes': total,
+                                                         'adapte_au_public': adapter}, client_id=cid)
                 m.db.session.commit()
                 flash(f'Parcours lancé : {len(lancees)} module(s), {total} personne(s) concernée(s).', 'success')
                 return redirect(url_for('formation_conformite.accueil'))
             flash(erreur, 'danger')
             return render_template('egalyx/formation_campagne_form.html', modules=modules, directions=directions, personnes=personnes,
-                                   roles=roles, saisie=request.form, choisi=None, parcours=parcours, kris=kris)
+                                   roles=roles, saisie=request.form, choisi=None, parcours=parcours, kris=kris, origine=orig)
         if mod is None:
             erreur = 'Choisissez un module publié.'
         elif genre != 'tous' and not valeurs:
@@ -547,21 +625,32 @@ def campagne_form():
             flash(erreur, 'danger')
         else:
             c = m.CampagneFormationConformite(client_id=cid, module_id=mod.id, titre=titre, message=(f.get('message') or '').strip()[:2000],
-                                              date_limite=limite, cible={'type': genre, 'valeurs': valeurs}, statut='active',
-                                              relances_auto=relances, kri_id=kri_id, created_by=current_user.id)
+                                              date_limite=limite, cible=cible, statut='active',
+                                              relances_auto=relances, inscription_auto=inscription, kri_id=kri_id, created_by=current_user.id,
+                                              origine_type=orig['type'] if orig else None, origine_id=orig['id'] if orig else None)
             m.db.session.add(c)
             m.db.session.flush()
             n = synchroniser(c)
-            journaliser('formation_campagne_lancee', {'campagne_id': c.id, 'module_id': mod.id, 'personnes': n}, client_id=cid)
+            journaliser('formation_campagne_lancee', {'campagne_id': c.id, 'module_id': mod.id, 'personnes': n,
+                                                      'origine': f'{orig["type"]}:{orig["id"]}' if orig else None}, client_id=cid)
             m.db.session.commit()
             flash(f'Campagne lancée : {n} personne(s) concernée(s), prévenue(s) par notification.', 'success')
             return redirect(url_for('formation_conformite.campagne', kid=c.id))
     choisi = request.args.get('module_id', type=int)
     if request.args.get('parcours') in fbib.PARCOURS:
         choisi = 'parcours:' + request.args.get('parcours')
+    saisie = request.form if request.method == 'POST' else None
+    orig = None
+    if request.method == 'POST':
+        from egalyx import formation_lot3 as lot3
+        orig = lot3.lire_origine(request.form.get('origine'), cid)
+    elif request.args.get('origine'):
+        from egalyx import formation_lot3 as lot3
+        orig = lot3.lire_origine(request.args.get('origine'), cid)
+        if orig:
+            saisie = lot3.preremplissage(orig, directions)
     return render_template('egalyx/formation_campagne_form.html', modules=modules, directions=directions, personnes=personnes,
-                           roles=roles, saisie=request.form if request.method == 'POST' else None, choisi=choisi,
-                           parcours=parcours, kris=kris)
+                           roles=roles, saisie=saisie, choisi=choisi, parcours=parcours, kris=kris, origine=orig)
 
 
 @bp.route('/campagne/<int:kid>')
@@ -614,10 +703,12 @@ def campagne_action(kid):
         flash('Campagne close : les résultats sont conservés.', 'success')
     elif action == 'reglages':
         c.relances_auto = request.form.get('relances_auto') == '1'
+        c.inscription_auto = request.form.get('inscription_auto') == '1'
         kri_id = request.form.get('kri_id', type=int)
         c.kri_id = kri_id if kri_id and m.KRI.query.filter_by(id=kri_id, client_id=cid).first() else None
         c.derniere_mesure_kri = None
-        journaliser('formation_campagne_reglages', {'campagne_id': c.id, 'relances_auto': c.relances_auto, 'kri_id': c.kri_id}, client_id=cid)
+        journaliser('formation_campagne_reglages', {'campagne_id': c.id, 'relances_auto': c.relances_auto,
+                                                    'inscription_auto': c.inscription_auto, 'kri_id': c.kri_id}, client_id=cid)
         flash('Réglages enregistrés.', 'success')
     elif action == 'rouvrir':
         c.statut = 'active'
@@ -777,6 +868,7 @@ def valider_sans_quiz(aid):
 # ====================================================================== enregistrement
 def enregistrer(app):
     from egalyx import formation_conformite_lot2 as lot2      # ajoute ses routes au blueprint avant l'enregistrement
+    from egalyx import formation_lot3 as lot3
     if 'formation_conformite' not in app.blueprints:
         app.register_blueprint(bp)
 
@@ -806,3 +898,4 @@ def enregistrer(app):
         except Exception:  # noqa: BLE001
             pass
     lot2.enregistrer(app)
+    lot3.enregistrer(app)

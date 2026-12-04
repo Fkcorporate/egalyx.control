@@ -338,7 +338,7 @@ Certaines fonctions imposent une **déclaration de patrimoine** (auprès de la H
          ]),
 
     # ================================================================================================ industrie, commerce et distribution
-    dict(code='ic_achats_stocks', parcours='metier', ordre=1, profil='tous', secteurs='industrie,mines', categorie='fraude', duree_minutes=15,
+    dict(code='ic_achats_stocks', parcours='metier', ordre=1, profil='tous', secteurs='industrie,mines,btp', categorie='fraude', duree_minutes=15,
          titre='Industrie et commerce : achats, stocks et fraude fournisseurs',
          resume='Fournisseurs fictifs, surfacturation, écarts de stock et ventes sans facture : les schémas et les contrôles.',
          contenu="""## Là où se perd la marge

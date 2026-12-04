@@ -161,7 +161,7 @@ def dashboard_exemple():
     }
 
 
-def test_rapport_comite(app):
+def test_rapport_comite(app, monkeypatch):
     d = dashboard_exemple()
     audits = [{'audit': N(reference='AUD-2026-001', titre="Audit de l'octroi de crédit", statut='termine'),
                'constatations': 3, 'majeures': 2, 'recos': 3, 'recos_retard': 1}]
@@ -171,6 +171,22 @@ def test_rapport_comite(app):
                genere_le=datetime(2026, 11, 5, 9, 30), auteur='Awa Diallo')
     for attendu in ('Rapport au comité d’audit', 'Sahel Finance', 'Décisions attendues', '31 risques évalués', 'R-BQ-001',
                     'PA-2026-001', 'Virement frauduleux', 'AUD-2026-001', 'REC-1-01', '+9.0', 'Awa Diallo', '<svg'):
+        assert attendu in h, attendu
+    assert 'Exécution budgétaire' not in h, 'sans l’option du super admin, pas de section budgétaire'
+    # avec l'option « budget_pilotage » : section « Exécution budgétaire »
+    from egalyx import budget, budget_pilotage, options_client
+    monkeypatch.setattr(options_client, 'active', lambda cid, code: True)
+    app.jinja_env.globals.setdefault('budget_fr', budget.fr)
+    synth = {'total': {'taux_execution': 61.2, 'taux_engagement': 104.5, 'arrieres': 85_000_000, 'engage': 5.6e9, 'paye': 3.2e9, 'credits': 5.33e9},
+             'programmes': [{'code': 'P01', 'credits': 2.1e9, 'engage': 2.3e9, 'taux_execution': 48.0, 'taux_engagement': 109.5, 'arrieres': 4e7, 'anomalies': 6}],
+             'directions': [{'code': 'DR Korhogo', 'anomalies': 6, 'arrieres': 4e7}]}
+    res = {'BUD_DOUBLE_PAIEMENT': {'code': 'BUD_DOUBLE_PAIEMENT', 'titre': 'Doubles paiements probables', 'niveau': 'eleve', 'nb': 2, 'montant': 9e6}}
+    bud = budget_pilotage.resumer(N(id=1, exercice=2025, date_extraction=date(2025, 12, 31)), res, synth)
+    h = rendre(app, 'egalyx/rapport_comite.html', d=d, c=dict(CH, budget_decisions=bud['decisions']), synthese=rediger_synthese(CH),
+               decisions=decisions_attendues(dict(CH, budget_decisions=bud['decisions'])), budget=bud,
+               audits=audits, reco_retard=recos, client=N(nom='Ministère'), genere_le=datetime(2026, 11, 5, 9, 30), auteur='Awa Diallo')
+    for attendu in ('Exécution budgétaire', 'Doubles paiements probables', 'P01', 'plan d’apurement', 'Régulariser les dépassements de crédits des programmes P01',
+                    'sous-exécution des programmes P01'):
         assert attendu in h, attendu
 
 
@@ -359,3 +375,49 @@ def test_page_modules_et_effet_immediat(monkeypatch):
     assert cab.modules_actifs is None and adm.has_permission('can_manage_risks')
     # un administrateur client ne peut pas modifier ses propres modules
     assert c2.get(f'/super-admin/client/{cab.id}/modules').status_code == 404
+
+
+def test_pilotage_selon_les_modules_attribues(app, monkeypatch):
+    """Rapport au comité et tableau de bord stratégique : seules les parties des modules attribués au client apparaissent."""
+    from egalyx import pilotage_modules as pm, rapport_contenu as rc
+    ferme = pm.Ouverts({c: True for c in pm.CODES}, incidents=False, kri=False, tiers=False, alertes=False)
+    monkeypatch.setattr(pm, 'ouverts', lambda cid: ferme if cid else pm.TOUT_OUVERT)
+    assert pm.sections_comite_fermees(1) == {'incidents', 'kri'}
+    assert {'incidents', 'kri'} <= rc.sections_cachees(1, 'comite') and not ({'incidents', 'kri'} & rc.sections_cachees(None, 'comite'))
+    c = dict(CH, modules=ferme, incidents=None, incidents_graves=0, kri_alerte=0, kri_actifs=0, tiers=0, criblages_a_verifier=0,
+             alertes=None, alertes_ouvertes=0, alertes_delais=0)
+    synth = ' '.join(rediger_synthese(c))
+    assert 'incident' not in synth and 'indicateur' not in synth and 'LCB-FT' not in synth and "Dispositif d'alerte" not in synth
+    assert 'risques évalués' in synth
+    dec = ' '.join(decisions_attendues(c))
+    assert 'sanctions' not in dec and "dispositif d'alerte" not in dec
+    # cartographie fermée : pas de phrase sur les risques ni sur l'appétence
+    sans_carto = dict(c, modules=pm.Ouverts(ferme, cartographie=False), total_risques=0, couverture=None, critiques=0, hors_appetence=None)
+    s2 = ' '.join(rediger_synthese(sans_carto))
+    assert 'appétence' not in s2 and 'cartographie' not in s2 and s2.startswith('Situation au') and 'plans d' in s2.lower()
+    assert not any('appétence' in x for x in decisions_attendues(sans_carto))
+
+    # tableau de bord stratégique
+    from flask import render_template, session
+    d = dashboard_exemple()
+    d['kpi']['incidents'].update(aucune_declaration=False)
+    d['kpi']['plans_retard'].update(sans_responsable=0)
+    d['kpi']['kri_alerte'].update(non_suivi=False, non_mesures=0)
+
+    def tdb(mo):
+        app.jinja_env.globals['pilotage_modules'] = lambda: mo
+        with app.test_request_context('/'):
+            session['_uid'] = 1
+            return render_template('dashboard_strategique.html', d=d, sans_client=False, filtres={}, pays=[], poles=[], directions=[],
+                                   libelles_gravite={'critique': 'Critique'})
+    try:
+        h = tdb(pm.TOUT_OUVERT)
+        assert 'KRI en alerte' in h and 'Incidents graves' in h and 'Matrice des risques' in h and 'Plans en retard' in h
+        h = tdb(ferme)
+        assert 'KRI en alerte' not in h and 'Incidents graves' not in h and 'Indicateurs de risque (KRI)' not in h
+        assert 'Matrice des risques' in h and 'Plans en retard' in h
+        h = tdb(pm.Ouverts(ferme, cartographie=False))
+        assert 'Matrice des risques' not in h and 'Risques critiques' not in h and 'n’est pas ouverte à votre organisation' in h
+        assert 'Plans en retard' in h
+    finally:
+        app.jinja_env.globals.pop('pilotage_modules', None)

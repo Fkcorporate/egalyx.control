@@ -118,14 +118,21 @@
   <section>
     <h2><span class="num">{{ ct.numero('chiffres') }}.</span>Chiffres clés</h2>
     <div class="kpis">
+      {% set mo = c.modules or {} %}
+      {% if mo.get('cartographie', true) %}
       <div class="kpi"><div class="lib">Risques critiques (net)</div><div class="val" style="color: #991b1b;">{{ k.critiques.valeur }}</div><div class="sous">{{ k.critiques.brut }} avant maîtrise {{ tendance(k.critiques.tendance) }}</div></div>
       <div class="kpi"><div class="lib">Score net moyen</div><div class="val">{{ k.score_moyen.valeur if k.score_moyen.valeur is not none else '—' }}</div><div class="sous">sur 25 {{ tendance(k.score_moyen.tendance) }}</div></div>
       <div class="kpi"><div class="lib">Couverture</div><div class="val">{{ k.couverture.valeur if k.couverture.valeur is not none else '—' }} %</div><div class="sous">{{ k.couverture.evalues }} / {{ k.couverture.total }} risques évalués</div></div>
       <div class="kpi"><div class="lib">Hors appétence</div><div class="val" style="color: {{ '#b42318' if c.hors_appetence else 'inherit' }};">{{ c.hors_appetence if c.hors_appetence is not none else '—' }}</div><div class="sous">{{ 'appétence non fixée' if c.hors_appetence is none else 'risque(s)' }}</div></div>
-      <div class="kpi"><div class="lib">Plans d’action en retard</div><div class="val">{{ k.plans_retard.valeur }}</div><div class="sous">sur {{ k.plans_retard.ouverts }} ouverts</div></div>
-      <div class="kpi"><div class="lib">Incidents ({{ c.fenetre }} j)</div><div class="val">{{ k.incidents.valeur }}</div><div class="sous">dont {{ k.incidents.graves }} grave(s) {{ tendance(k.incidents.tendance) }}</div></div>
-      <div class="kpi"><div class="lib">KRI en alerte</div><div class="val">{{ k.kri_alerte.valeur }}</div><div class="sous">sur {{ k.kri_alerte.actifs }} suivis</div></div>
-      <div class="kpi"><div class="lib">Recommandations échues</div><div class="val">{{ c.recommandations_retard }}</div><div class="sous">{{ c.audits }} audit(s) sur 12 mois</div></div>
+      {% endif %}
+      {% if mo.get('plans_action', true) %}      <div class="kpi"><div class="lib">Plans d’action en retard</div><div class="val">{{ k.plans_retard.valeur }}</div><div class="sous">sur {{ k.plans_retard.ouverts }} ouverts</div></div>
+      {% endif %}
+      {% if mo.get('incidents', true) %}      <div class="kpi"><div class="lib">Incidents ({{ c.fenetre }} j)</div><div class="val">{{ k.incidents.valeur }}</div><div class="sous">dont {{ k.incidents.graves }} grave(s) {{ tendance(k.incidents.tendance) }}</div></div>
+      {% endif %}
+      {% if mo.get('kri', true) %}      <div class="kpi"><div class="lib">KRI en alerte</div><div class="val">{{ k.kri_alerte.valeur }}</div><div class="sous">sur {{ k.kri_alerte.actifs }} suivis</div></div>
+      {% endif %}
+      {% if mo.get('audit', true) or mo.get('recommandations', true) %}      <div class="kpi"><div class="lib">Recommandations échues</div><div class="val">{{ c.recommandations_retard }}</div><div class="sous">{{ c.audits }} audit(s) sur 12 mois</div></div>
+      {% endif %}
     </div>
   </section>
   {% endif %}
@@ -259,7 +266,7 @@
 {% endif %}
 
 {# ============================ AUDIT ET CONFORMITÉ ============================ #}
-{% if ct.montre('audit') or ct.montre('conformite') or ct.montre('methode') %}
+{% if ct.montre('audit') or ct.montre('conformite') or ct.montre('budget') or ct.montre('methode') %}
 <div class="page">
 {% if ct.montre('audit') %}
   <section>
@@ -282,16 +289,47 @@
 {% if ct.montre('conformite') %}
   <section>
     <h2><span class="num">{{ ct.numero('conformite') }}.</span>Conformité</h2>
+    {% set mo = c.modules or {} %}
     <div class="kpis">
+      {% if mo.get('tiers', true) %}
       <div class="kpi"><div class="lib">Tiers suivis (LCB-FT)</div><div class="val">{{ c.tiers }}</div><div class="sous">{{ c.tiers_renforces }} en vigilance renforcée</div></div>
       <div class="kpi"><div class="lib">Criblages à lever</div><div class="val" style="color: {{ '#b42318' if c.criblages_a_verifier else 'inherit' }};">{{ c.criblages_a_verifier }}</div><div class="sous">listes de sanctions</div></div>
-      <div class="kpi"><div class="lib">Signalements (12 mois)</div><div class="val">{{ c.alertes }}</div><div class="sous">{{ c.alertes_ouvertes }} en cours</div></div>
+      {% endif %}
+      {% if mo.get('alertes', true) %}      <div class="kpi"><div class="lib">Signalements (12 mois)</div><div class="val">{{ c.alertes }}</div><div class="sous">{{ c.alertes_ouvertes }} en cours</div></div>
       <div class="kpi"><div class="lib">Hors délai légal</div><div class="val" style="color: {{ '#b42318' if c.alertes_delais else 'inherit' }};">{{ c.alertes_delais }}</div><div class="sous">dispositif d’alerte</div></div>
+      {% endif %}
       {% if c.formation_campagnes %}
       <div class="kpi"><div class="lib">Formation à la conformité</div><div class="val">{{ c.formation_taux if c.formation_taux is not none else 0 }} %</div><div class="sous">réalisé — {{ c.formation_campagnes }} campagne{{ 's' if c.formation_campagnes > 1 }}, {{ c.formation_retard }} en retard</div></div>
       {% endif %}
     </div>
-    <div class="note">Par confidentialité, aucun élément permettant d’identifier un lanceur d’alerte ou les faits signalés ne figure dans ce rapport.</div>
+    {% if mo.get('alertes', true) %}<div class="note">Par confidentialité, aucun élément permettant d’identifier un lanceur d’alerte ou les faits signalés ne figure dans ce rapport.</div>{% endif %}
+  </section>
+  {% endif %}
+
+{% if ct.montre('budget') and budget %}
+  <section>
+    <h2><span class="num">{{ ct.numero('budget') }}.</span>Exécution budgétaire</h2>
+    {% if not budget.imp %}<p class="vide">Aucun contrôle budgétaire analysé pour l’instant.</p>
+    {% else %}{% set t = budget.total %}
+    <p>{{ budget.phrase }}</p>
+    <div class="kpis">
+      <div class="kpi"><div class="lib">Taux d’exécution</div><div class="val">{{ budget_fr(t.taux_execution, 1) if t.taux_execution is not none else '—' }} %</div><div class="sous">payé / crédits</div></div>
+      <div class="kpi"><div class="lib">Taux d’engagement</div><div class="val" style="color: {{ '#b42318' if (t.taux_engagement or 0) > 100 else 'inherit' }};">{{ budget_fr(t.taux_engagement, 1) if t.taux_engagement is not none else '—' }} %</div><div class="sous">engagé / crédits</div></div>
+      <div class="kpi"><div class="lib">Arriérés</div><div class="val" style="color: {{ '#b42318' if t.arrieres else 'inherit' }};">{{ budget_fr(t.arrieres) }}</div><div class="sous">{{ budget.symbole }} liquidés non payés</div></div>
+      <div class="kpi"><div class="lib">Anomalies</div><div class="val">{{ budget.nb }}</div><div class="sous">dont {{ budget.eleves }} de niveau élevé</div></div>
+    </div>
+    {% if budget.programmes %}
+    <table><thead><tr><th>Programme</th><th class="num">Crédits</th><th class="num">Engagé</th><th class="num">Exécution</th><th class="num">Arriérés</th><th class="num">Anomalies</th></tr></thead><tbody>
+      {% for p in budget.programmes %}<tr><td>{{ p.code }}</td><td class="num">{{ budget_fr(p.credits) if p.credits else '—' }}</td><td class="num">{{ budget_fr(p.engage) }}</td><td class="num">{{ budget_fr(p.taux_execution, 1) ~ ' %' if p.taux_execution is not none else '—' }}</td><td class="num">{{ budget_fr(p.arrieres) }}</td><td class="num">{{ p.anomalies }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if budget.tests %}
+    <table style="margin-top: 10px;"><thead><tr><th>Contrôle en anomalie</th><th>Niveau</th><th class="num">Cas</th><th class="num">Montant</th></tr></thead><tbody>
+      {% for r in budget.tests %}<tr><td>{{ r.titre }}</td><td>{{ {'eleve': 'Élevé', 'moyen': 'Moyen', 'faible': 'Faible'}[r.niveau] }}</td><td class="num">{{ r.nb }}</td><td class="num">{{ budget_fr(r.montant) }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    <div class="note">Source : contrôle de l’exécution budgétaire de l’exercice {{ budget.imp.exercice or '' }} ; les anomalies sont des signaux à vérifier sur pièces, pas des constats.</div>
+    {% endif %}
   </section>
   {% endif %}
 

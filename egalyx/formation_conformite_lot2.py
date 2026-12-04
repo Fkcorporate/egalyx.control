@@ -61,11 +61,15 @@ def amorcer(app):
                     if b.updated_by is None and (b.secteurs or 'tous') != x['secteurs']:
                         b.secteurs = x['secteurs']      # classement seul : pas de nouvelle version pour les clients
                         ajouts += 1
+                    if b.updated_by is None and (getattr(b, 'publics', None) or 'tous') != x.get('publics', 'tous'):
+                        b.publics = x.get('publics', 'tous')
+                        ajouts += 1
                     continue
                 m.db.session.add(m.ModuleBibliothequeFormation(
                     code=x['code'], titre=x['titre'], resume=x['resume'], contenu=x['contenu'], categorie=x['categorie'],
                     duree_minutes=x['duree_minutes'], score_min=x.get('score_min', 80), questions=x['questions'],
-                    parcours=x['parcours'], ordre=x['ordre'], profil=x['profil'], secteurs=x['secteurs'], version=1, statut='publie'))
+                    parcours=x['parcours'], ordre=x['ordre'], profil=x['profil'], secteurs=x['secteurs'],
+                    publics=x.get('publics', 'tous'), version=1, statut='publie'))
                 ajouts += 1
             if ajouts:
                 m.db.session.commit()
@@ -141,6 +145,7 @@ def _copier(b, mod, cid):
     mod.categorie, mod.duree_minutes, mod.score_min = b.categorie, b.duree_minutes, b.score_min
     mod.questions = list(b.questions or [])
     mod.origine, mod.origine_version = b.code, b.version or 1
+    mod.publics = getattr(b, 'publics', None) or 'tous'
 
 
 def importer(cid, b):
@@ -306,6 +311,7 @@ def bib_form(bid=None):
         from egalyx.profil_reglementaire import SECTEURS
         secs = [x for x in SECTEURS if x in f.getlist('secteurs')]
         b.secteurs = ','.join(secs) if secs else 'tous'
+        b.publics = fb.lire_publics(f.getlist('publics'))
         b.updated_by = current_user.id
         if not nouveau and b.statut == 'publie' and avant != (b.contenu, b.questions, b.titre, b.video_url, b.score_min):
             b.version = (b.version or 1) + 1
@@ -491,9 +497,15 @@ def relancer_automatiquement(aujourd_hui=None):
     m = _m()
     jour = aujourd_hui or date.today()
     resume = {'relances': 0, 'personnes': 0, 'kri': 0}
+    from egalyx import formation_lot3
+    resume['inscrits'] = 0
     for c in m.CampagneFormationConformite.query.filter_by(statut='active').all():
         if not fc.module_actif(c.client_id):
             continue
+        # --- inscription automatique des nouvelles personnes de la cible (nouveaux arrivants, changements de direction)
+        if c.inscription_auto is True:
+            with _contexte_url():
+                resume['inscrits'] += formation_lot3.inscrire_nouveaux(c, jour)
         # --- KRI : une mesure par jour
         if c.kri_id and c.derniere_mesure_kri != jour:
             kri = m.db.session.get(m.KRI, c.kri_id)

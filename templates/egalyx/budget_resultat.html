@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% set fr = budget_fr %}
+{% block title %}Contrôle de l’exécution {{ imp.exercice or '' }} — Contrôle budgétaire{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_budget_styles.html" %}{% endblock %}
+{% block content %}
+{% set t = s.total or {} %}
+<div class="container-fluid bu" style="max-width: 1320px;">
+  {% call pg.entete('Exécution budgétaire ' ~ (imp.exercice or ''), 'fa-landmark',
+                    imp.nom_fichier ~ ' — extraction du ' ~ (imp.date_extraction.strftime('%d/%m/%Y') if imp.date_extraction else '—') ~ ' — ' ~ imp.nb_lignes ~ ' lignes',
+                    retour=url_for('budget.accueil'), libelle_retour='Contrôle budgétaire') %}
+    <a class="btn btn-sm btn-outline-success" href="{{ url_for('budget.export', imp_id=imp.id) }}"><i class="fas fa-file-excel me-1"></i>Exporter</a>
+    {% if gerer and (lies is not defined or lies.kri) %}
+    <form method="POST" action="{{ url_for('budget.indicateurs', imp_id=imp.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-primary" title="Crée au besoin les indicateurs de chaque programme et y enregistre les valeurs de ce contrôle"><i class="fas fa-gauge-high me-1"></i>Alimenter les indicateurs</button></form>
+    {% endif %}
+  {% endcall %}
+  {% if perim %}<div class="alert alert-info small py-2"><i class="fas fa-filter me-1"></i>Vue limitée à votre périmètre : <strong>{{ perim.libelle }}</strong>
+    ({{ s.total.lignes if s.total else 0 }} ligne(s) de l’exécution). Les crédits sont votés par programme : ils ne sont pas répartis par direction.</div>{% endif %}
+
+  <div class="pg-kpis">
+    {{ pg.kpi('Crédits ouverts', fr(t.credits) ~ ' ' ~ symbole if t.credits else '—') }}
+    {{ pg.kpi('Engagé', fr(t.engage) ~ (' (' ~ fr(t.taux_engagement, 1) ~ ' %)' if t.taux_engagement is not none else '')) }}
+    {{ pg.kpi('Payé', fr(t.paye) ~ (' (' ~ fr(t.taux_execution, 1) ~ ' %)' if t.taux_execution is not none else '')) }}
+    {{ pg.kpi('Délai moyen de paiement', (fr(t.delai_paiement, 1) ~ ' j') if t.delai_paiement is not none else '—') }}
+    {{ pg.kpi('Arriérés', fr(t.arrieres), '#b45309' if t.arrieres else none) }}
+    {% if controles_actifs %}{{ pg.kpi('Anomalies', nb_anomalies, '#b91c1c' if nb_anomalies else '#15803d') }}{% endif %}
+  </div>
+
+  {% call pg.carte('Par programme', 'Montants en ' ~ symbole) %}
+    <div class="table-responsive">
+    <table class="pg-table">
+      <thead><tr><th>Programme</th><th class="pg-num">Crédits</th><th class="pg-num">Engagé</th><th>Engagement</th><th class="pg-num">Payé</th><th>Exécution</th>
+        <th class="pg-num">Délai paiement</th><th class="pg-num">Arriérés</th><th class="pg-num">Anomalies</th></tr></thead>
+      <tbody>
+      {% for x in s.programmes or [] %}{% set p = progs.get(x.code) %}
+        <tr><td><span class="pg-ref">{{ x.code }}</span>{% if p and p.libelle != 'Programme ' ~ x.code %} <span class="pg-second">{{ p.libelle }}</span>{% endif %}</td>
+            <td class="pg-num">{{ fr(x.credits) }}</td><td class="pg-num">{{ fr(x.engage) }}</td>
+            <td>{% if x.taux_engagement is not none %}<div class="d-flex align-items-center gap-2"><div class="bu-jauge flex-grow-1"><span class="{{ 'depasse' if x.taux_engagement > 100 }}" style="width: {{ [x.taux_engagement, 100]|min }}%"></span></div>
+                <small class="{{ 'bu-alerte' if x.taux_engagement > 100 }}">{{ fr(x.taux_engagement, 1) }} %</small></div>{% else %}<span class="pg-second">crédits non saisis</span>{% endif %}</td>
+            <td class="pg-num">{{ fr(x.paye) }}</td>
+            <td>{% if x.taux_execution is not none %}<div class="d-flex align-items-center gap-2"><div class="bu-jauge flex-grow-1"><span style="width: {{ [x.taux_execution, 100]|min }}%"></span></div>
+                <small>{{ fr(x.taux_execution, 1) }} %</small></div>{% else %}—{% endif %}</td>
+            <td class="pg-num">{{ (fr(x.delai_paiement, 1) ~ ' j') if x.delai_paiement is not none else '—' }}</td>
+            <td class="pg-num {{ 'bu-alerte' if x.arrieres }}">{{ fr(x.arrieres) if x.arrieres else '0' }}</td>
+            <td class="pg-num {{ 'bu-alerte' if x.anomalies }}">{{ x.anomalies }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endcall %}
+
+  {% if s.directions %}
+  {% call pg.carte('Par direction ou région') %}
+    <div class="table-responsive">
+    <table class="pg-table">
+      <thead><tr><th>Direction</th><th class="pg-num">Engagé</th><th class="pg-num">Payé</th><th class="pg-num">Délai paiement</th><th class="pg-num">Arriérés</th><th class="pg-num">Anomalies</th>{% if pont or former %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for x in s.directions|sort(attribute='anomalies', reverse=true) %}
+        <tr><td>{{ x.code }}</td><td class="pg-num">{{ fr(x.engage) }}</td><td class="pg-num">{{ fr(x.paye) }}</td>
+            <td class="pg-num">{{ (fr(x.delai_paiement, 1) ~ ' j') if x.delai_paiement is not none else '—' }}</td>
+            <td class="pg-num {{ 'bu-alerte' if x.arrieres }}">{{ fr(x.arrieres) if x.arrieres else '0' }}</td>
+            <td class="pg-num {{ 'bu-alerte' if x.anomalies }}">{{ x.anomalies }}</td>
+            {% if pont or former %}<td class="text-end text-nowrap">{% if x.anomalies %}
+              {% if pont %}<form method="POST" action="{{ url_for('budget.preparer_mission', imp_id=imp.id) }}" class="d-inline"
+                    onsubmit="return confirm('Préparer une mission d’inspection pour {{ x.code|e }} avec ses {{ x.anomalies }} anomalie(s) à vérifier ?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="{{ x.code }}">
+                <button class="btn btn-sm btn-outline-primary" title="Crée une mission planifiée avec ces anomalies comme constats à vérifier"><i class="fas fa-magnifying-glass me-1"></i>Préparer une mission</button>
+              </form>{% endif %}
+              {% if former %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('formation_conformite.campagne_form', origine='budget:' ~ imp.id ~ '@' ~ x.code) }}" title="Lance une campagne e-learning pour cette direction, préremplie"><i class="fas fa-graduation-cap me-1"></i>Former</a>{% endif %}
+              {% endif %}</td>{% endif %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endcall %}
+  {% endif %}
+
+  {% if controles_actifs %}
+  {% call pg.carte('Contrôles de la chaîne de la dépense', 'Cliquez sur un contrôle pour voir ses anomalies') %}
+    <div class="bu-tests">
+    {% for tt in TESTS %}{% set r = res.get(tt.code) %}
+      {% if r and not r.desactive %}
+      <a class="bu-test {{ 'actif' if choisi and choisi.code == tt.code }} {{ 'na' if not r.applicable }}" href="{{ url_for('budget.resultat', imp_id=imp.id, test=tt.code) }}#anomalies">
+        <div class="bu-test-tete"><span class="bu-niveau {{ r.niveau }}">{{ NIVEAUX.get(r.niveau) }}</span>
+          {% if r.applicable %}<span class="bu-test-nb {{ 'bu-alerte' if r.nb else 'bu-ok' }}">{{ r.nb }}</span>{% else %}<span class="pg-second">non applicable</span>{% endif %}</div>
+        <h3>{{ r.titre }}</h3>
+        <p>{% if not r.applicable %}Colonne à importer : {{ r.manque|join(', ') }}{% elif r.erreur %}Contrôle non réalisé : {{ r.erreur }}{% elif r.nb %}{{ fr(r.montant) }} {{ symbole }} concernés{% else %}Aucune anomalie{% endif %}</p>
+      </a>
+      {% endif %}
+    {% endfor %}
+    </div>
+  {% endcall %}
+  {% endif %}
+
+  <div id="anomalies"></div>
+  {% if choisi %}
+  {% call pg.carte(choisi.titre ~ ' — ' ~ choisi.nb ~ ' anomalie' ~ ('s' if choisi.nb > 1 else '')) %}
+    <p class="small mb-2">{{ choisi.description }}</p>
+    <p class="small mb-3"><i class="fas fa-triangle-exclamation me-1 text-warning"></i>Risque lié : <strong>{{ choisi.risque }}</strong> {{ risques.get(choisi.risque, '') }}</p>
+    {% if choisi.anomalies %}
+    {% set cocher = pont or vers_incidents %}
+    {% if cocher %}<form method="POST" action="{{ url_for('budget.creer_constats', imp_id=imp.id) if pont else url_for('budget.declarer_incidents', imp_id=imp.id) }}" id="form-constats">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="test" value="{{ choisi.code }}">{% endif %}
+    <div class="table-responsive">
+    <table class="pg-table">
+      <thead><tr>{% if cocher %}<th><input class="form-check-input" type="checkbox" id="tout-anomalies" aria-label="Tout cocher"></th>{% endif %}<th class="pg-num">Ligne</th><th>Programme</th><th>Direction</th><th>Engagement</th><th>Bénéficiaire</th><th class="pg-num">Montant</th><th>Constat</th></tr></thead>
+      <tbody>
+      {% for a in choisi.anomalies %}
+        <tr>{% if cocher %}<td><input class="form-check-input bu-ano" type="checkbox" name="anomalie" value="{{ choisi.code }}:{{ a.ligne }}" aria-label="Ligne {{ a.ligne }}"></td>{% endif %}<td class="pg-num">{{ a.ligne }}</td><td>{{ a.programme }}</td><td>{{ a.direction or '—' }}</td><td class="pg-ref">{{ a.engagement }}</td>
+            <td>{{ a.beneficiaire }}</td><td class="pg-num">{{ fr(a.montant) }}</td><td class="bu-detail">{{ a.detail }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if choisi.nb > choisi.anomalies|length %}<p class="small text-secondary mt-2 mb-0">Les {{ choisi.anomalies|length }} plus importantes sont affichées ; l’export Excel les contient.</p>{% endif %}
+    {% if cocher %}
+      <div class="d-flex flex-wrap gap-2 align-items-end mt-3 pt-3 border-top">
+        {% if pont %}{% if missions %}
+        <div><label class="form-label small fw-semibold mb-1" for="audit_id">Mission de destination</label>
+          <select class="form-select form-select-sm" id="audit_id" name="audit_id" style="min-width: 320px;">
+            {% for a in missions %}<option value="{{ a.id }}">{{ a.reference }} — {{ a.titre }}</option>{% endfor %}</select></div>
+        <button class="btn btn-sm btn-primary"><i class="fas fa-file-circle-plus me-1"></i>Créer les constats des anomalies cochées</button>
+        {% else %}<p class="small text-secondary mb-0">Aucune mission ouverte : préparez-en une depuis le tableau « Par direction ou région », ou créez-la dans l’audit.</p>{% endif %}{% endif %}
+        {% if vers_incidents %}<button class="btn btn-sm btn-outline-danger" formaction="{{ url_for('budget.declarer_incidents', imp_id=imp.id) }}"
+                title="Chaque anomalie cochée devient un incident ouvert, relié au risque budgétaire ; une anomalie n’est jamais déclarée deux fois"><i class="fas fa-triangle-exclamation me-1"></i>Déclarer en incidents</button>{% endif %}
+      </div>
+    </form>
+    <script>(function(){var t=document.getElementById('tout-anomalies');if(t)t.addEventListener('change',function(){document.querySelectorAll('.bu-ano').forEach(function(x){x.checked=t.checked;});});})();</script>
+    {% endif %}
+    {% elif choisi.applicable %}{{ pg.vide('Aucune anomalie pour ce contrôle.', 'fa-circle-check') }}
+    {% else %}{{ pg.vide('Contrôle non applicable : importez la colonne « ' ~ choisi.manque|join(', ') ~ ' ».', 'fa-table-columns') }}{% endif %}
+  {% endcall %}
+  {% endif %}
+
+  {% if gerer and controles_actifs %}
+  <div id="reglages"></div>
+  {% call pg.carte('Réglages des contrôles', 'Adaptez les seuils à vos textes, puis relancez') %}
+    <form method="POST" action="{{ url_for('budget.reglages', imp_id=imp.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+      {% for tt in TESTS if tt.params and not (res.get(tt.code) or {}).get('desactive') %}
+        {% for code, lib, defaut in tt.params %}
+        <div class="col-md-4"><label class="form-label small" for="{{ tt.code }}__{{ code }}"><strong>{{ tt.titre }}</strong><br>{{ lib }}</label>
+          <input class="form-control form-control-sm" id="{{ tt.code }}__{{ code }}" name="{{ tt.code }}__{{ code }}"
+                 value="{{ ((imp.parametres or {}).get(tt.code) or {}).get(code, defaut) }}"></div>
+        {% endfor %}
+      {% endfor %}
+      </div>
+      <button class="btn btn-sm btn-primary mt-3"><i class="fas fa-rotate me-1"></i>Relancer les contrôles</button>
+    </form>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -44,6 +44,8 @@ CATALOGUE = [
      'Audit interne', ('can_manage_audit', 'can_view_reports'), ('audit_interne',)),
     ('analyse_donnees', 'Analyse de données', 'Import ou connecteurs (bases, SFTP, Microsoft 365, Odoo, Business Central…), 63 tests (achats, comptabilité, ventes, paie, habilitations, crédit, LCB-FT), audit continu',
      'Audit interne', ('can_use_analyse_donnees',), ()),
+    ('controle_budgetaire', 'Contrôle budgétaire (finances publiques)', 'Programmes budgétaires, import de l’exécution, 12 tests sur la chaîne de la dépense, synthèse par programme et par région, risques et indicateurs budgétaires',
+     'Contrôle interne', ('can_view_budget', 'can_manage_budget'), ()),
     ('programme_audit', 'Programme d’audit', 'Planification pluriannuelle des missions',
      'Audit interne', ('can_manage_audit_program',), ('programme_audit',)),
     ('plans_action', 'Plans d’action', 'Suivi des actions correctives',
@@ -74,7 +76,7 @@ GROUPES = ['Gestion des risques', 'Contrôle interne', 'Audit interne', 'Conform
 MODULE_DE_PERMISSION = {p: m[0] for m in CATALOGUE for p in m[4]}
 # Modules livrés sur demande : fermés tant que le super admin ne les a pas cochés pour le client
 # (même pour un client « sans restriction » ou suivant sa formule).
-SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite'}
+SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite', 'controle_budgetaire'}
 
 PROFILS = {
     'audit': ('Cabinet ou service d’audit', 'Missions d’audit, programme, recommandations et plans d’action',
@@ -112,6 +114,40 @@ def module_sur_activation_actif(client, code):
     """Un module « sur activation » n'est ouvert que si le super admin l'a coché pour ce client."""
     choix = getattr(client, 'modules_actifs', None) if client is not None else None
     return bool(choix and choix.get(code))
+
+
+def module_ouvert(cid, code):
+    """Le module est-il ouvert pour cette organisation ? (sur activation : coché par le super admin ; sinon : pas de
+    restriction, ou présent dans le choix / la formule). Sert aux modules qui en alimentent d'autres (budget → KRI…)."""
+    from models import db, Client
+    client = db.session.get(Client, cid) if cid else None
+    if client is None or code not in MODULES:
+        return False
+    if code in SUR_ACTIVATION:
+        return module_sur_activation_actif(client, code)
+    actifs = modules_du_client(client)
+    return actifs is None or code in actifs
+
+
+def activer_module(client, code, actif=True):
+    """Ouvre ou ferme un module pour une organisation sans toucher aux autres. Sans choix explicite jusque-là, les modules
+    aujourd'hui ouverts sont figés (sinon cocher un seul module fermerait tous les autres). À l'ouverture, les administrateurs
+    de l'organisation reçoivent les droits du module. Renvoie le nombre d'administrateurs mis à jour. Ne valide pas."""
+    if code not in MODULES:
+        raise ValueError(f'Module inconnu : {code}')
+    choix = dict(getattr(client, 'modules_actifs', None) or {})
+    if not choix:
+        ouverts = modules_du_client(client)
+        base = ouverts if ouverts is not None else set(MODULES) - SUR_ACTIVATION
+        choix = {c: (c in base) for c in MODULES}
+    choix[code] = bool(actif)
+    client.modules_actifs = choix
+    try:
+        from models import marquer_json_modifie
+        marquer_json_modifie(client, 'modules_actifs')
+    except Exception:  # noqa: BLE001
+        pass
+    return donner_modules_aux_admins(client, {code}) if actif else 0
 
 
 def permission_autorisee_par_module(user, permission):

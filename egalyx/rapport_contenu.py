@@ -60,6 +60,7 @@ RAPPORTS = {
             ('kri', 'Indicateurs en alerte', True),
             ('audit', 'Audit interne (12 mois)', True),
             ('conformite', 'Conformité', True),
+            ('budget', 'Exécution budgétaire', True),
             ('methode', 'Méthode', True),
         ],
         'signataires': [],
@@ -70,6 +71,34 @@ OBLIGATOIRES = {'audit': {'resume'}, 'comite': {'synthese'}}
 INTRO_LIBELLE = {'audit': 'Introduction', 'comite': 'Introduction'}
 CHAMPS_LIBELLES = {'organisation': 'nom de l’organisation', 'date': 'date du rapport',
                    'reference': 'référence de la mission', 'mission': 'titre de la mission'}
+
+
+# Sections qui n'existent que si le super admin a activé une option (ou attribué le module, voir pilotage_modules) pour
+# l'organisation : sinon elles sont absentes (ni dans le rapport, ni dans le réglage des sections, ni dans la numérotation).
+SECTIONS_SOUS_OPTION = {'comite': {'budget': 'budget_pilotage'}}
+
+
+def sections_cachees(cid, rapport):
+    caches = set()
+    if rapport == 'comite':                # modules non attribués à l'organisation (pilotage_modules)
+        try:
+            from egalyx.pilotage_modules import sections_comite_fermees
+            caches |= sections_comite_fermees(cid)
+        except Exception:  # noqa: BLE001
+            pass
+    for cle, option in SECTIONS_SOUS_OPTION.get(rapport, {}).items():
+        try:
+            from egalyx.options_client import active
+            if not active(cid, option):
+                caches.add(cle)
+        except Exception:  # noqa: BLE001
+            caches.add(cle)
+    return caches
+
+
+def sections(cid, rapport):
+    caches = sections_cachees(cid, rapport)
+    return [x for x in RAPPORTS[rapport]['sections'] if x[0] not in caches]
 
 
 def _identite():
@@ -88,6 +117,7 @@ def reglages(cid, rapport):
     r = _brut(cid, rapport)
     connues = {k for k, _, _ in d['sections']}
     masquees = [k for k in (r.get('masquees') or []) if k in connues and k not in OBLIGATOIRES[rapport]]
+    masquees += [k for k in sorted(sections_cachees(cid, rapport)) if k not in masquees]
     sig = r.get('signataires')
     if isinstance(sig, list):
         signataires = [{'fonction': str(s.get('fonction') or '')[:CHAMP_MAX], 'nom': str(s.get('nom') or '')[:CHAMP_MAX]}
@@ -187,7 +217,8 @@ def appliquer(cid, rapport, form):
         raise ValueError('Rapport inconnu.')
     d = RAPPORTS[rapport]
     affichees = set(form.getlist('sections'))
-    masquees = [k for k, _, _ in d['sections'] if k not in affichees and k not in OBLIGATOIRES[rapport]]
+    caches = sections_cachees(cid, rapport)          # sections sous option : leur choix n'est pas enregistré tant qu'elles sont absentes
+    masquees = [k for k, _, _ in d['sections'] if k not in affichees and k not in OBLIGATOIRES[rapport] and k not in caches]
     signataires = []
     for f, n in zip(form.getlist('sig_fonction'), form.getlist('sig_nom')):
         f, n = ' '.join(f.split())[:CHAMP_MAX], ' '.join(n.split())[:CHAMP_MAX]
@@ -266,7 +297,7 @@ def page(rapport='audit'):
         flash(message, 'success')
         return redirect(url_for('.page', rapport=rapport, **cible))
     r = reglages(cid, rapport)
-    d = RAPPORTS[rapport]
+    d = dict(RAPPORTS[rapport], sections=sections(cid, rapport))
     return render_template('egalyx/rapport_contenu.html', rapport=rapport, rapports=RAPPORTS, d=d, r=r,
                            obligatoires=OBLIGATOIRES[rapport], champs=[(c, CHAMPS_LIBELLES[c]) for c in d['champs']],
                            titre_max=TITRE_MAX, texte_max=TEXTE_MAX, sig_max=SIGNATAIRES_MAX, cible=cible)

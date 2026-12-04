@@ -22012,6 +22012,7 @@ class ModuleFormationConformite(db.Model):
     version = db.Column(db.Integer, default=1)
     origine = db.Column(db.String(60))                 # code du modèle de la bibliothèque, s'il vient de là
     origine_version = db.Column(db.Integer)            # version de la bibliothèque importée
+    publics = db.Column(db.String(100), default='tous')   # public visé : tous, ou encadrement,agents,controle (formation_bibliotheque.PUBLICS)
     created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -22033,6 +22034,9 @@ class CampagneFormationConformite(db.Model):
     derniere_relance_auto = db.Column(db.String(40))             # « etape:date » : réservation (un seul envoi, même à plusieurs serveurs)
     kri_id = db.Column(db.Integer, db.ForeignKey('kri.id'), nullable=True)   # KRI alimenté : % de personnes n'ayant pas validé
     derniere_mesure_kri = db.Column(db.Date)
+    inscription_auto = db.Column(db.Boolean)        # True : nouvelles personnes de la cible ajoutées chaque heure (vide = non, campagnes anciennes)
+    origine_type = db.Column(db.String(30))                       # non_conformite | incident | constatation : formation lancée « suite à »
+    origine_id = db.Column(db.Integer)
     created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -22073,10 +22077,53 @@ class ModuleBibliothequeFormation(db.Model):
     ordre = db.Column(db.Integer, default=1)
     profil = db.Column(db.String(20), default='tous')            # tous | uemoa | france
     secteurs = db.Column(db.String(200), default='tous')         # tous, ou codes de SECTEURS séparés par des virgules
+    publics = db.Column(db.String(100), default='tous')          # tous, ou encadrement,agents,controle
     version = db.Column(db.Integer, default=1)
     statut = db.Column(db.String(20), default='publie')          # brouillon | publie
     updated_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# ============================================================================ contrôle budgétaire (finances publiques)
+class ProgrammeBudgetaire(db.Model):
+    """Programme budgétaire d'une organisation (module « Contrôle budgétaire », egalyx/budget.py, activé par le super admin)."""
+    __tablename__ = 'budget_programmes'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    code = db.Column(db.String(30), nullable=False)               # tel qu'il figure dans l'export d'exécution (ex. P01)
+    libelle = db.Column(db.String(200), nullable=False)
+    responsable_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    direction_id = db.Column(db.Integer, db.ForeignKey('direction.id'), nullable=True)
+    exercice = db.Column(db.Integer)
+    credits = db.Column(db.Float)                                  # crédits ouverts de l'exercice
+    indicateurs = db.Column(db.JSON, default=dict)                 # {code indicateur: id du KRI créé}
+    actif = db.Column(db.Boolean, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class ImportExecutionBudgetaire(db.Model):
+    """Un export de l'exécution budgétaire importé et contrôlé (tests, synthèse par programme et par direction)."""
+    __tablename__ = 'budget_imports'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    exercice = db.Column(db.Integer)
+    nom_fichier = db.Column(db.String(255))
+    empreinte = db.Column(db.String(64))                           # SHA-256 du fichier d'origine
+    date_extraction = db.Column(db.Date)
+    statut = db.Column(db.String(20), default='a_associer')        # a_associer (colonnes à choisir) | analyse
+    entetes = db.Column(db.JSON)
+    correspondance = db.Column(db.JSON)
+    qualite = db.Column(db.JSON)
+    parametres = db.Column(db.JSON, default=dict)
+    brut = db.Column(db.LargeBinary)                               # fichier d'origine, le temps d'associer les colonnes (chiffré si clé)
+    donnees = db.Column(db.LargeBinary)                            # tableau normalisé compressé (chiffré si clé)
+    resultats = db.Column(db.JSON)
+    synthese = db.Column(db.JSON)
+    nb_lignes = db.Column(db.Integer)
+    nb_anomalies = db.Column(db.Integer)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class CorbeilleElement(db.Model):

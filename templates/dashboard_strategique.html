@@ -108,6 +108,9 @@
   </div>
 {% else %}
   {% set k = d.kpi %}
+  {# seuls les modules attribués à l'organisation par le super admin sont présentés (egalyx/pilotage_modules.py) #}
+  {% set mo = pilotage_modules() if pilotage_modules is defined else {} %}
+  {% set mo_carto, mo_plans, mo_kri, mo_inc = mo.get('cartographie', true), mo.get('plans_action', true), mo.get('kri', true), mo.get('incidents', true) %}
 
   {# ============================ EN-TÊTE ============================ #}
   <div class="ds-entete">
@@ -147,7 +150,9 @@
   </div>
 
   {# ============================ APPÉTENCE AU RISQUE ============================ #}
-  {% if d.appetence and d.appetence.nombre %}
+  {% if not mo_carto %}
+  <div class="alert alert-light border small mb-3"><i class="fas fa-circle-info me-2"></i>La cartographie des risques n’est pas ouverte à votre organisation : ce tableau de bord présente les autres modules.</div>
+  {% elif d.appetence and d.appetence.nombre %}
   <div class="alert alert-danger d-flex gap-3 align-items-start mb-3" role="alert">
     <i class="fas fa-triangle-exclamation mt-1"></i>
     <div class="flex-grow-1">
@@ -183,6 +188,7 @@
   {%- endmacro %}
 
   <div class="row g-3 mb-3">
+    {% if mo_carto %}
     <div class="col-6 col-md-4 col-xl-2">
       <a class="ds-carte ds-kpi" href="{{ url_for('dashboard_risques', niveau='critique') }}">
         <div class="ds-kpi-lib"><span class="ds-kpi-marque cot-critique"></span>Risques critiques</div>
@@ -204,6 +210,8 @@
         <div class="ds-kpi-sous">{{ tendance(k.couverture.tendance, ' pt') }} · {{ k.couverture.evalues }}/{{ k.couverture.total }}</div>
       </a>
     </div>
+    {% endif %}
+    {% if mo_plans %}
     <div class="col-6 col-md-4 col-xl-2">
       <a class="ds-carte ds-kpi{{ ' ds-vigilance' if k.plans_retard.sans_responsable }}" href="{{ url_for('liste_plans_action') }}">
         <div class="ds-kpi-lib">Plans en retard</div>
@@ -212,6 +220,8 @@
           · <span class="ds-vigilance-txt">{{ k.plans_retard.sans_responsable }} sans responsable</span>{% endif %}</div>
       </a>
     </div>
+    {% endif %}
+    {% if mo_kri %}
     <div class="col-6 col-md-4 col-xl-2">
       <a class="ds-carte ds-kpi{{ ' ds-vigilance' if k.kri_alerte.non_suivi or k.kri_alerte.non_mesures }}" href="{{ url_for('liste_kri') }}">
         <div class="ds-kpi-lib">KRI en alerte</div>
@@ -225,6 +235,8 @@
         {% endif %}
       </a>
     </div>
+    {% endif %}
+    {% if mo_inc %}
     <div class="col-6 col-md-4 col-xl-2">
       <a class="ds-carte ds-kpi{{ ' ds-vigilance' if k.incidents.aucune_declaration }}" href="{{ url_for('liste_incidents') }}">
         <div class="ds-kpi-lib">Incidents ({{ d.fenetre_jours }} j)</div>
@@ -236,9 +248,11 @@
         {% endif %}
       </a>
     </div>
+    {% endif %}
   </div>
 
   {# ============================ EXPOSITION ============================ #}
+  {% if mo_carto %}
   <div class="row g-3 mb-3">
     {# ---- Matrice ---- #}
     <div class="col-lg-5">
@@ -336,10 +350,13 @@
       </div>
     </div>
   </div>
+  {% endif %}
 
   {# ============================ PRIORITÉS ============================ #}
+  {% if mo_carto or mo_plans %}
   <div class="row g-3 mb-3">
-    <div class="col-xl-7">
+    {% if mo_carto %}
+    <div class="col-xl-{{ 7 if mo_plans else 12 }}">
       <div class="ds-carte">
         <div class="ds-carte-titre">
           <h2>Risques prioritaires</h2>
@@ -375,8 +392,10 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
 
-    <div class="col-xl-5">
+    {% if mo_plans %}
+    <div class="col-xl-{{ 5 if mo_carto else 12 }}">
       <div class="ds-carte">
         <div class="ds-carte-titre">
           <h2>Plans d'action en retard {% if d.nb_plans_retard %}<span class="badge text-bg-secondary ms-1">{{ d.nb_plans_retard }}</span>{% endif %}</h2>
@@ -406,10 +425,12 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
   </div>
+  {% endif %}
 
   {# ============================ COMPARATIF DES ENTITÉS ============================ #}
-  {% if d.niveau_entites and d.comparatif %}
+  {% if mo_carto and d.niveau_entites and d.comparatif %}
   {% set nom_niveau = {'pays': 'pays', 'pole': 'pôles', 'direction': 'directions'}[d.niveau_entites] %}
   {% set param = {'pays': 'pays_id', 'pole': 'pole_id', 'direction': 'direction_id'}[d.niveau_entites] %}
   <div class="ds-carte mb-3">
@@ -428,8 +449,8 @@
             <th class="ds-th-tri ds-num" data-type="nombre" aria-sort="descending">Critiques</th>
             <th class="ds-th-tri ds-num" data-type="nombre">Élevés</th>
             <th class="ds-th-tri ds-num" data-type="nombre">Score net moyen</th>
-            <th class="ds-th-tri ds-num" data-type="nombre">Plans en retard</th>
-            <th class="ds-th-tri ds-num" data-type="nombre">Incidents {{ d.fenetre_jours }} j</th>
+            {% if mo_plans %}<th class="ds-th-tri ds-num" data-type="nombre">Plans en retard</th>{% endif %}
+            {% if mo_inc %}<th class="ds-th-tri ds-num" data-type="nombre">Incidents {{ d.fenetre_jours }} j</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -449,8 +470,8 @@
             <td class="ds-num" data-v="{{ l.score_moyen if l.score_moyen is not none else -1 }}">
               {% if l.score_moyen is not none %}{{ cot.fmt(l.score_moyen) }} {{ cot.badge_score(l.score_moyen, afficher_score=False, petit=True) }}{% else %}—{% endif %}
             </td>
-            <td class="ds-num" data-v="{{ l.plans_retard }}">{{ l.plans_retard }}</td>
-            <td class="ds-num" data-v="{{ l.incidents }}">{{ l.incidents }}</td>
+            {% if mo_plans %}<td class="ds-num" data-v="{{ l.plans_retard }}">{{ l.plans_retard }}</td>{% endif %}
+            {% if mo_inc %}<td class="ds-num" data-v="{{ l.incidents }}">{{ l.incidents }}</td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -459,9 +480,13 @@
   </div>
   {% endif %}
 
+  {% include 'egalyx/_budget_carte_pilotage.html' %}
+
   {# ============================ SIGNAUX ============================ #}
+  {% if mo_kri or mo_inc %}
   <div class="row g-3 mb-4">
-    <div class="col-lg-6">
+    {% if mo_kri %}
+    <div class="col-lg-{{ 6 if mo_inc else 12 }}">
       <div class="ds-carte">
         <div class="ds-carte-titre">
           <h2>Indicateurs de risque (KRI) en alerte</h2>
@@ -491,7 +516,9 @@
         {% endif %}
       </div>
     </div>
-    <div class="col-lg-6">
+    {% endif %}
+    {% if mo_inc %}
+    <div class="col-lg-{{ 6 if mo_kri else 12 }}">
       <div class="ds-carte">
         <div class="ds-carte-titre">
           <h2>Incidents graves ({{ d.fenetre_jours }} derniers jours)</h2>
@@ -521,7 +548,9 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
   </div>
+  {% endif %}
 {% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% set fr = budget_fr %}
+{% block title %}Contrôle budgétaire{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_budget_styles.html" %}{% endblock %}
+{% block content %}
+{% set gerer = gerer and not perim %}
+<div class="container-fluid bu" style="max-width: 1320px;">
+  {% call pg.entete('Contrôle budgétaire', 'fa-landmark', 'Programmes, exécution de la dépense et anomalies sur la chaîne engagement → liquidation → mandat → paiement') %}
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('budget.modele') }}"><i class="fas fa-file-excel me-1"></i>Modèle d’export</a>
+    {% if gerer %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('budget.reglages_module') }}"><i class="fas fa-sliders me-1"></i>Réglages du module</a>{% endif %}
+    {% if current_user.role == 'super_admin' and url_exists('options_client.page') %}<a class="btn btn-sm btn-outline-warning" href="{{ url_for('options_client.page', client_id=cid) }}" title="Réservé au super admin"><i class="fas fa-crown me-1"></i>Options Egalyx</a>{% endif %}
+  {% endcall %}
+  {% if perim %}<div class="alert alert-info small py-2"><i class="fas fa-filter me-1"></i>Vue limitée à votre périmètre : <strong>{{ perim.libelle }}</strong>.
+    Les montants et anomalies ne portent que sur les lignes de l’exécution qui vous concernent.</div>{% endif %}
+
+  {% if dernier %}{% set t = (synth or {}).total or {} %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Crédits ouverts', fr(t.credits) ~ ' ' ~ symbole if t.credits else '—') }}
+    {{ pg.kpi('Engagé', fr(t.engage) ~ (' (' ~ fr(t.taux_engagement, 1) ~ ' %)' if t.taux_engagement is not none else '')) }}
+    {{ pg.kpi('Payé', fr(t.paye) ~ (' (' ~ fr(t.taux_execution, 1) ~ ' %)' if t.taux_execution is not none else '')) }}
+    {{ pg.kpi('Délai moyen de paiement', (fr(t.delai_paiement, 1) ~ ' j') if t.delai_paiement is not none else '—') }}
+    {{ pg.kpi('Arriérés', fr(t.arrieres), '#b45309' if t.arrieres else none) }}
+    {% if reglages.controles_actifs is not sameas false %}{{ pg.kpi('Anomalies', nb_dernier, '#b91c1c' if nb_dernier else '#15803d') }}{% endif %}
+  </div>
+  <p class="small text-secondary mt-n2 mb-3">Dernier contrôle : <a href="{{ url_for('budget.resultat', imp_id=dernier.id) }}">{{ dernier.nom_fichier }}</a>
+    — exercice {{ dernier.exercice or '—' }}, extraction du {{ pg.date(dernier.date_extraction) }}, {{ dernier.nb_lignes }} lignes.</p>
+  {% endif %}
+
+  <div class="row g-3">
+    <div class="col-lg-5">
+      {% if gerer %}
+      {% call pg.carte('Contrôler une exécution', 'Excel ou CSV, une ligne par engagement') %}
+        <form method="POST" action="{{ url_for('budget.importer') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="form-label small fw-semibold" for="fichier">Export du système d’exécution budgétaire</label>
+          <input class="form-control mb-2" type="file" id="fichier" name="fichier" accept=".xlsx,.xlsm,.csv,.txt" required>
+          <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label small fw-semibold" for="exercice">Exercice</label>
+              <input class="form-control" type="number" id="exercice" name="exercice" value="{{ annee }}" min="2000" max="2100"></div>
+            <div class="col-6"><label class="form-label small fw-semibold" for="date_extraction">Date d’extraction</label>
+              <input class="form-control" type="date" id="date_extraction" name="date_extraction"></div>
+          </div>
+          <button class="btn btn-primary"><i class="fas fa-magnifying-glass-chart me-1"></i>Importer et contrôler</button>
+          <p class="small text-secondary mt-2 mb-0">Les colonnes sont reconnues d’après leur nom ; sinon vous les associez. Seuls le programme, le n° et la date
+            d’engagement, le montant engagé et le bénéficiaire sont obligatoires ; chaque colonne en plus active d’autres contrôles.</p>
+        </form>
+      {% endcall %}
+      {% endif %}
+
+      {% call pg.carte('Contrôles réalisés', aide=imports|length ~ ' import' ~ ('s' if imports|length > 1 else '')) %}
+        {% if imports %}
+        <table class="pg-table">
+          <thead><tr><th>Fichier</th><th>Exercice</th><th class="pg-num">Lignes</th><th class="pg-num">Anomalies</th></tr></thead>
+          <tbody>
+          {% for i in imports[:12] %}
+            <tr><td><a href="{{ url_for('budget.resultat', imp_id=i.id) if i.statut == 'analyse' else url_for('budget.colonnes', imp_id=i.id) }}">{{ i.nom_fichier }}</a>
+                  <div class="pg-second">{{ pg.date(i.created_at, True) }}{% if i.statut != 'analyse' %} · <span class="text-warning-emphasis">colonnes à associer</span>{% endif %}</div></td>
+                <td>{{ i.exercice or '—' }}</td><td class="pg-num">{{ i.nb_lignes or '—' }}</td>
+                <td class="pg-num">{% if i.statut != 'analyse' or perim or reglages.controles_actifs is sameas false %}—{% else %}<span class="{{ 'bu-alerte' if i.nb_anomalies }}">{{ i.nb_anomalies }}</span>{% endif %}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}{{ pg.vide('Aucun contrôle pour l’instant. Importez l’export de votre exécution budgétaire.', 'fa-file-import') }}{% endif %}
+      {% endcall %}
+    </div>
+
+    <div class="col-lg-7">
+      {% if not perim %}
+      <div id="programmes"></div>
+      {% call pg.carte('Programmes budgétaires', aide=programmes|selectattr('actif')|list|length ~ ' programme(s)') %}
+        {% set actifs = programmes|rejectattr('actif', 'sameas', false)|list %}
+        {% if actifs %}
+        <table class="pg-table">
+          <thead><tr><th>Programme</th><th>Responsable</th><th class="pg-num">Crédits</th><th>Indicateurs</th>{% if gerer %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+          {% for p in actifs %}
+            <tr><td><span class="pg-ref">{{ p.code }}</span> {{ p.libelle }}{% if p.exercice %}<div class="pg-second">Exercice {{ p.exercice }}</div>{% endif %}</td>
+                <td>{{ nom_personne(users.get(p.responsable_id)) if users.get(p.responsable_id) else '—' }}</td>
+                <td class="pg-num">{{ fr(p.credits) }}</td>
+                <td>{% if p.indicateurs %}<span class="badge text-bg-light border">{{ p.indicateurs|length }} KRI</span>{% else %}<span class="pg-second">—</span>{% endif %}</td>
+                {% if gerer %}<td class="text-end"><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#prog-{{ p.id }}" aria-expanded="false" aria-controls="prog-{{ p.id }}"><i class="fas fa-pen"></i><span class="visually-hidden">Modifier {{ p.code }}</span></button></td>{% endif %}</tr>
+            {% if gerer %}
+            <tr class="collapse" id="prog-{{ p.id }}"><td colspan="5">{% with p=p %}{% include "egalyx/_budget_programme_form.html" %}{% endwith %}</td></tr>
+            {% endif %}
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}{{ pg.vide('Aucun programme. Ils sont créés automatiquement au premier import, ou ajoutez-les ici.', 'fa-folder-tree') }}{% endif %}
+        {% if gerer %}
+        <details class="mt-3"><summary class="fw-semibold small">Ajouter un programme</summary>
+          <div class="mt-2">{% with p=none %}{% include "egalyx/_budget_programme_form.html" %}{% endwith %}</div></details>
+        {% endif %}
+      {% endcall %}
+
+      <div id="cartographie"></div>
+      {% call pg.carte('Risques budgétaires') %}
+        <p class="small mb-2">{{ RISQUES|length }} risques types de la chaîne de la dépense et des recettes, avec leurs contrôles, reliés aux tests ci-dessous.</p>
+        {% if carto %}
+          <p class="small mb-2"><i class="fas fa-check text-success me-1"></i>Cartographie « {{ carto.nom }} » en place.
+            {% if url_exists('detail_cartographie') %}<a href="{{ url_for('detail_cartographie', id=carto.id) }}">Ouvrir</a>{% endif %}</p>
+        {% endif %}
+        {% if gerer and lies is defined and not lies.cartographie %}
+        <p class="small text-secondary mb-0"><i class="fas fa-circle-info me-1"></i>Le module « Cartographie des risques » n’est pas ouvert pour votre organisation.</p>
+        {% elif gerer %}
+        <form method="POST" action="{{ url_for('budget.cartographie') }}" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="">
+          <button class="btn btn-sm {{ 'btn-outline-primary' if carto else 'btn-primary' }}"><i class="fas fa-map me-1"></i>{{ 'Compléter la cartographie' if carto else 'Créer la cartographie des risques budgétaires' }}</button>
+        </form>
+        {% endif %}
+        <details class="mt-3"><summary class="small fw-semibold">{% if reglages.controles_actifs is sameas false %}Contrôles automatiques : désactivés{% else %}Les {{ TESTS|length if choisis is none else choisis|length }} contrôles automatiques utilisés{% endif %}</summary>
+          <ul class="small mt-2 mb-0 ps-3">{% for t in TESTS if choisis is none or t.code in choisis %}<li><strong>{{ t.titre }}</strong> — {{ t.description }}</li>{% endfor %}</ul>
+          {% if gerer %}<a class="small" href="{{ url_for('budget.reglages_module') }}">Choisir les contrôles</a>{% endif %}</details>
+      {% endcall %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

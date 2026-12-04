@@ -287,6 +287,23 @@ def _pr():
     return profil_reglementaire
 
 
+def _jeu_autorise(cid, jeu):
+    """Le jeu « Exécution budgétaire » n'existe que pour les organisations qui ont l'option du super admin."""
+    try:
+        from egalyx import budget_missions
+        return budget_missions.jeu_autorise(cid, jeu)
+    except Exception:  # noqa: BLE001
+        return jeu != 'execution_budgetaire'
+
+
+def _cycles(cid):
+    try:
+        from egalyx import budget_missions
+        return budget_missions.cycles(cid)
+    except Exception:  # noqa: BLE001
+        return list(am.CYCLES)
+
+
 def _json(obj, champ):
     try:
         from models import marquer_json_modifie
@@ -400,9 +417,10 @@ def page(analyse_id):
         applicables = {t['code']: am.manquants(t, c) for t in am.TESTS}
         if cloture is None:
             cloture, cloture_auto = cloture_proposee(donnees), True
+    cycles = _cycles(a.client_id)
     return render_template('egalyx/analyse_donnees.html', audit=a, an=an, jeux=jeux, etape=etape, fige=_fige(a),
-                           JEUX=am.JEUX, ORDRE=am.ORDRE_JEUX, TESTS=_pr().tests(a.client_id), DOMAINES=am.DOMAINES, NIVEAUX=am.NIVEAUX,
-                           resultats=resultats, applicables=applicables, ia_ok=ia_active(), fr=montant_fr, CYCLES=am.CYCLES,
+                           JEUX=am.JEUX, ORDRE=[j for _c, _l, js in cycles for j in js], TESTS=_pr().tests(a.client_id), DOMAINES=am.DOMAINES,
+                           NIVEAUX=am.NIVEAUX, resultats=resultats, applicables=applicables, ia_ok=ia_active(), fr=montant_fr, CYCLES=cycles,
                            cloture=cloture, cloture_auto=cloture_auto,
                            conservation=conservation_jours(a.client_id), conservations=CONSERVATIONS,
                            chiffrement=_m()._fernet() is not None, peut_regler=_ap().est_gestionnaire_audit(current_user),
@@ -416,7 +434,7 @@ def page(analyse_id):
 @login_required
 def importer(analyse_id, type_jeu):
     an, a = _analyse(analyse_id)
-    if type_jeu not in am.JEUX:
+    if type_jeu not in am.JEUX or not _jeu_autorise(a.client_id, type_jeu):
         abort(404)
     retour = redirect(url_for('.page', analyse_id=an.id, etape='donnees'))
     if not _modifiable(an, a):
@@ -573,7 +591,8 @@ def supprimer_jeu(analyse_id, type_jeu):
 def modele(type_jeu):
     if not peut_utiliser():
         abort(404)
-    if type_jeu not in am.JEUX and type_jeu != 'tous':
+    from egalyx.commun import client_id_courant
+    if (type_jeu not in am.JEUX and type_jeu != 'tous') or not _jeu_autorise(client_id_courant(), type_jeu):
         abort(404)
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -621,7 +640,8 @@ def executer(analyse_id):
     if not _modifiable(an, a):
         return redirect(url_for('.page', analyse_id=an.id))
     f = request.form
-    choix = [t['code'] for t in am.TESTS if f.get('t_' + t['code'])]
+    permis = {t['code'] for t in _pr().tests(a.client_id)}
+    choix = [t['code'] for t in am.TESTS if f.get('t_' + t['code']) and t['code'] in permis]
     parametres = {}
     for t in _pr().tests(a.client_id):
         brut = {code: f.get(f'p_{t["code"]}_{code}') for code, *_r in t['params'] if f.get(f'p_{t["code"]}_{code}') is not None}

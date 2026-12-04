@@ -82,6 +82,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="relances_auto" name="relances_auto" value="1" {{ 'checked' if c.relances_auto is not false }}>
             <label class="form-check-label" for="relances_auto">Relances automatiques<br><small class="text-secondary">7 jours avant, la veille, puis 1 et 7 jours après la date limite</small></label></div>
+          <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="inscription_auto" name="inscription_auto" value="1" {{ 'checked' if c.inscription_auto }}>
+            <label class="form-check-label" for="inscription_auto">Inscription automatique<br><small class="text-secondary">Les nouvelles personnes qui correspondent à la cible (nouvel arrivant, changement de direction) sont ajoutées et prévenues dans l’heure</small></label></div>
           <label class="form-label small fw-semibold" for="kri_id">Indicateur de risque alimenté chaque jour</label>
           <select class="form-select form-select-sm mb-3" id="kri_id" name="kri_id"><option value="">— Aucun —</option>
             {% for k in kris %}<option value="{{ k.id }}" {{ 'selected' if c.kri_id == k.id }}>{{ k.nom }}</option>{% endfor %}</select>
@@ -91,6 +93,19 @@
       {% elif kri %}
       <section class="pg-carte"><p class="small mb-0"><i class="fas fa-chart-line me-1" aria-hidden="true"></i>Indicateur alimenté : {{ kri.nom }}</p></section>
       {% endif %}
+      {% set cb = c.cible or {} %}
+      <section class="pg-carte"><h2 class="h6 fw-bold mb-2">Personnes visées</h2>
+        <p class="small mb-0">{% if cb.type == 'publics' %}{% set P = formation_publics() %}Selon la fonction : {% for code in cb.valeurs or [] %}{{ P[code][0] if code in P else code }}{{ ', ' if not loop.last }}{% else %}tout le monde{% endfor %}{% if cb.directions %} — dans {{ cb.directions|length }} direction{{ 's' if cb.directions|length > 1 }}{% endif %}
+          {% elif cb.type == 'directions' %}{{ (cb.valeurs or [])|length }} direction{{ 's' if (cb.valeurs or [])|length > 1 }}
+          {% elif cb.type == 'roles' %}Rôles : {{ (cb.valeurs or [])|join(', ') }}
+          {% elif cb.type == 'utilisateurs' %}Une liste de {{ (cb.valeurs or [])|length }} personne{{ 's' if (cb.valeurs or [])|length > 1 }}
+          {% else %}Toute l’organisation{% endif %}{% if c.inscription_auto %}<br><i class="fas fa-user-plus me-1 text-secondary" aria-hidden="true"></i>Inscription automatique des nouvelles personnes{% endif %}</p>
+        {% if c.origine_type %}<p class="small mb-0 mt-2"><i class="fas fa-link me-1 text-secondary" aria-hidden="true"></i>Lancée suite à
+          {% if c.origine_type == 'non_conformite' and url_exists('detail_non_conformite') %}<a href="{{ url_for('detail_non_conformite', nc_id=c.origine_id) }}">une non-conformité</a>
+          {% elif c.origine_type == 'incident' and url_exists('detail_incident') %}<a href="{{ url_for('detail_incident', id=c.origine_id) }}">un incident</a>
+          {% elif c.origine_type == 'budget' and url_exists('budget.resultat') %}<a href="{{ url_for('budget.resultat', imp_id=c.origine_id) }}">un contrôle budgétaire</a>
+          {% else %}{{ c.origine_type|replace('_', ' ') }}{% endif %}</p>{% endif %}
+      </section>
       {% if c.message %}
       <section class="pg-carte"><h2 class="h6 fw-bold mb-2">Message aux participants</h2><p class="small mb-0">{{ c.message }}</p></section>
       {% endif %}

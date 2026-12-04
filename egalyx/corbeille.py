@@ -55,6 +55,7 @@ FAMILLES = {
     'constat': ('Constats et recommandations', 'fa-magnifying-glass', ['Constatation', 'Recommandation', 'RecommandationGlobale',
                                                                         'RecommandationC2N', 'RecommandationExterne', 'NonConformiteC2N']),
     'plan': ('Plans d’action', 'fa-list-check', ['PlanAction', 'PlanActionAudit', 'PlanActionC2N']),
+    'budget': ('Contrôle budgétaire', 'fa-landmark', ['ImportExecutionBudgetaire', 'ProgrammeBudgetaire']),
     'document': ('Documents', 'fa-file-lines', ['DocumentDispositif', 'DocumentPCA', 'FichierRisque', 'FichierKRI', 'FichierRapport',
                                                 'FichierPlanAction', 'FichierPlanQualite', 'FichierCampagneControle', 'FichierMetadata',
                                                 'VeilleDocument']),
@@ -73,6 +74,8 @@ NOMS = {
     'RecommandationC2N': ('recommandation', 'recommandations'), 'RecommandationExterne': ('recommandation externe', 'recommandations externes'),
     'NonConformiteC2N': ('non-conformité', 'non-conformités'), 'PlanAction': ('plan d’action', 'plans d’action'),
     'PlanActionAudit': ('plan d’action', 'plans d’action'), 'PlanActionC2N': ('plan d’action', 'plans d’action'),
+    'ImportExecutionBudgetaire': ('contrôle de l’exécution budgétaire', 'contrôles de l’exécution budgétaire'),
+    'ProgrammeBudgetaire': ('programme budgétaire', 'programmes budgétaires'),
 }
 ORIGINES = {'suppression': 'Suppression', 'reinitialisation': 'Réinitialisation des données', 'suppression_client': 'Suppression de l’organisation'}
 _EXCLUES = ('corbeille', 'notification', 'journal_activite', 'system_log', 'user_session', 'sessions', 'push_', 'login_',

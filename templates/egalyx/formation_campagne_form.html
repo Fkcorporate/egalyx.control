@@ -19,6 +19,12 @@
   {% else %}
   <form method="POST">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if origine %}<input type="hidden" name="origine" value="{{ origine.type }}:{{ origine.cle or origine.id }}">
+    <div class="alert alert-info d-flex gap-2 align-items-start"><i class="fas fa-link mt-1" aria-hidden="true"></i>
+      <div><strong>Formation suite {{ origine.suite or ('à ' ~ (origine.article or origine.libelle|lower)) }} {{ origine.reference }}</strong> — {{ origine.titre }}
+        {% if origine.url %}<a class="ms-1" href="{{ origine.url }}">voir la fiche</a>{% endif %}<br>
+        <span class="small">Choisissez le module qui corrige la cause. La campagne restera reliée à cette fiche.{% if origine.directions %} La direction concernée est déjà cochée.{% endif %}</span></div></div>
+    {% endif %}
     {% call pg.carte('Formation') %}
       <div class="row g-3">
         <div class="col-md-7"><label class="form-label" for="module_id">Module</label>
@@ -47,6 +53,8 @@
           <label class="form-check-label" for="ct_tous">Toute l'organisation ({{ personnes|length }} personne{{ 's' if personnes|length > 1 }})</label></div>
         {% if directions %}<div class="form-check"><input class="form-check-input" type="radio" name="cible_type" id="ct_dir" value="directions" {{ 'checked' if ct == 'directions' }}>
           <label class="form-check-label" for="ct_dir">Certaines directions</label></div>{% endif %}
+        <div class="form-check"><input class="form-check-input" type="radio" name="cible_type" id="ct_pub" value="publics" {{ 'checked' if ct == 'publics' }}>
+          <label class="form-check-label" for="ct_pub">Selon la fonction (encadrement, agents, fonctions de contrôle)</label></div>
         <div class="form-check"><input class="form-check-input" type="radio" name="cible_type" id="ct_roles" value="roles" {{ 'checked' if ct == 'roles' }}>
           <label class="form-check-label" for="ct_roles">Certains rôles</label></div>
         <div class="form-check"><input class="form-check-input" type="radio" name="cible_type" id="ct_pers" value="utilisateurs" {{ 'checked' if ct == 'utilisateurs' }}>
@@ -57,6 +65,13 @@
         {% for d in directions %}<div class="form-check"><input class="form-check-input" type="checkbox" name="cible_directions" id="d{{ d.id }}" value="{{ d.id }}" {{ 'checked' if saisie and (d.id|string) in v.getlist('cible_directions') }}>
           <label class="form-check-label" for="d{{ d.id }}">{{ d.nom }}</label></div>{% endfor %}</div>
       {% endif %}
+      <div class="fc-cible mt-3" data-cible="publics"><div class="small fw-semibold mb-2">Fonctions</div>
+        {% for code, (lib, aide) in formation_publics().items() %}<div class="form-check"><input class="form-check-input" type="checkbox" name="cible_publics" id="pub_{{ code }}" value="{{ code }}" {{ 'checked' if saisie and code in v.getlist('cible_publics') }}>
+          <label class="form-check-label" for="pub_{{ code }}">{{ lib }} <span class="text-secondary small">— {{ aide }}</span></label></div>{% endfor %}
+        <p class="small text-secondary mt-2 mb-2">L’encadrement comprend aussi toute personne désignée responsable d’une direction ou d’un service.</p>
+        {% if directions %}<div class="small fw-semibold mb-1">Limiter à ces directions <span class="text-secondary fw-normal">(facultatif)</span></div>
+        {% for d in directions %}<div class="form-check"><input class="form-check-input" type="checkbox" name="cible_publics_directions" id="pd{{ d.id }}" value="{{ d.id }}" {{ 'checked' if saisie and (d.id|string) in v.getlist('cible_publics_directions') }}>
+          <label class="form-check-label" for="pd{{ d.id }}">{{ d.nom }}</label></div>{% endfor %}{% endif %}</div>
       <div class="fc-cible mt-3" data-cible="roles"><div class="small fw-semibold mb-2">Rôles</div>
         {% for r in roles %}<div class="form-check"><input class="form-check-input" type="checkbox" name="cible_roles" id="r{{ loop.index }}" value="{{ r }}" {{ 'checked' if saisie and r in v.getlist('cible_roles') }}>
           <label class="form-check-label" for="r{{ loop.index }}">{{ r|replace('_', ' ')|capitalize }}</label></div>{% endfor %}</div>
@@ -64,10 +79,15 @@
         <input class="form-control form-control-sm mb-2" type="search" id="fc-filtre" placeholder="Filtrer par nom" aria-label="Filtrer les personnes par nom">
         {% for u in personnes %}<div class="form-check fc-pers"><input class="form-check-input" type="checkbox" name="cible_utilisateurs" id="u{{ u.id }}" value="{{ u.id }}" {{ 'checked' if saisie and (u.id|string) in v.getlist('cible_utilisateurs') }}>
           <label class="form-check-label" for="u{{ u.id }}">{{ ((u.prenom or '') ~ ' ' ~ (u.nom or ''))|trim or u.username }}{% if u.fonction %} <span class="text-secondary small">— {{ u.fonction }}</span>{% endif %}</label></div>{% endfor %}</div>
+      {% if parcours %}<div class="form-check mt-3" id="bloc-adapter"><input class="form-check-input" type="checkbox" id="adapter_public" name="adapter_public" value="1" {{ 'checked' if not saisie or v.adapter_public }}>
+        <label class="form-check-label" for="adapter_public">Pour un parcours : chaque module ne vise que son public (par exemple, le module sur le budget-programme seulement à l’encadrement)
+          <span class="d-block small text-secondary">S’applique avec « Toute l’organisation » ou « Certaines directions ».</span></label></div>{% endif %}
     {% endcall %}
     {% call pg.carte('Suivi') %}
       <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="relances_auto" name="relances_auto" value="1" {{ 'checked' if not saisie or v.relances_auto }}>
         <label class="form-check-label" for="relances_auto">Relances automatiques (7 jours avant, la veille, puis 1 et 7 jours après la date limite), par notification et e-mail</label></div>
+      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="inscription_auto" name="inscription_auto" value="1" {{ 'checked' if (not saisie and not origine) or v.inscription_auto }}>
+        <label class="form-check-label" for="inscription_auto">Inscription automatique : les nouvelles personnes qui correspondent à la cible (nouvel arrivant, changement de direction) sont ajoutées et prévenues dans l’heure, jusqu’à la date limite</label></div>
       {% if kris %}
       <label class="form-label" for="kri_id">Alimenter un indicateur de risque (facultatif)</label>
       <select class="form-select" id="kri_id" name="kri_id">
@@ -86,8 +106,11 @@
   function maj() {
     var choix = (document.querySelector('input[name=cible_type]:checked') || {}).value;
     document.querySelectorAll('[data-cible]').forEach(function (b) { b.hidden = b.getAttribute('data-cible') !== choix; });
+    var mod = document.getElementById('module_id'), ad = document.getElementById('bloc-adapter');
+    if (ad && mod) ad.hidden = mod.value.indexOf('parcours:') !== 0;
   }
   document.querySelectorAll('input[name=cible_type]').forEach(function (r) { r.addEventListener('change', maj); });
+  var sel = document.getElementById('module_id'); if (sel) sel.addEventListener('change', maj);
   var f = document.getElementById('fc-filtre');
   if (f) f.addEventListener('input', function () {
     var t = f.value.toLowerCase();

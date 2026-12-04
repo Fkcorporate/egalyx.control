@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Réglages — Contrôle budgétaire{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_budget_styles.html" %}<style>
+  .bu .bu-option { display: flex; gap: .8rem; align-items: flex-start; }
+  .bu .bu-option .form-check-input { width: 2.6em; height: 1.35em; margin-top: .15rem; flex-shrink: 0; }
+  .bu .bu-ctl { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--bs-border-color); border-radius: 10px; padding: .55rem .7rem; height: 100%; }
+  .bu .bu-ctl label { font-size: .86rem; }
+  .bu .bu-ctl p { font-size: .76rem; color: var(--bs-secondary-color); margin: .15rem 0 0; }
+  .bu fieldset[disabled] { opacity: .5; }
+  .bu .bu-dir { border-bottom: 1px solid var(--bs-border-color); padding: .6rem 0; }
+  .bu .bu-dir:last-child { border-bottom: 0; }
+</style>{% endblock %}
+{% block content %}
+<div class="container bu" style="max-width: 1060px;">
+  {% call pg.entete('Réglages du contrôle budgétaire', 'fa-sliders', 'Options de votre organisation', retour=url_for('budget.accueil'), libelle_retour='Contrôle budgétaire') %}{% endcall %}
+  <form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    {% call pg.carte('Contrôles automatiques') %}
+      <div class="form-check form-switch bu-option mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="controles_actifs" name="controles_actifs" value="1" {{ 'checked' if r.controles_actifs is not sameas false }}>
+        <label class="form-check-label" for="controles_actifs"><strong>Utiliser les contrôles automatiques</strong><br>
+          <span class="small text-secondary">Désactivés, le module présente seulement l’exécution (crédits, engagé, payé, taux, délais, arriérés) par programme et par direction, sans recherche d’anomalies.</span></label>
+      </div>
+      <fieldset id="bloc-controles" {{ 'disabled' if r.controles_actifs is sameas false }}>
+        <legend class="small fw-semibold mb-2">Contrôles à réaliser <span class="fw-normal text-secondary">(tous cochés par défaut)</span></legend>
+        <div class="row g-2">
+        {% for t in TESTS %}
+          <div class="col-md-6"><div class="bu-ctl">
+            <input class="form-check-input mt-1" type="checkbox" id="ctl_{{ t.code }}" name="ctl_{{ t.code }}" value="1" {{ 'checked' if choisis is none or t.code in choisis }}>
+            <div><label for="ctl_{{ t.code }}"><strong>{{ t.titre }}</strong> <span class="bu-niveau {{ t.niveau }} ms-1">{{ NIVEAUX[t.niveau] }}</span></label>
+              <p>{{ t.description }}</p></div>
+          </div></div>
+        {% endfor %}
+        </div>
+        <div class="mt-2 small"><a href="#" id="tout-cocher">Tout cocher</a> · <a href="#" id="tout-decocher">Tout décocher</a></div>
+      </fieldset>
+      <p class="small text-secondary mt-3 mb-0"><i class="fas fa-rotate me-1"></i>À l’enregistrement, les contrôles déjà réalisés sont recalculés avec votre choix.</p>
+    {% endcall %}
+
+    {% call pg.carte('Accès selon le périmètre') %}
+      <div class="form-check form-switch bu-option mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="filtrage" name="filtrage" value="1" {{ 'checked' if r.filtrage }}>
+        <label class="form-check-label" for="filtrage"><strong>Chacun ne voit que l’exécution de sa direction</strong><br>
+          <span class="small text-secondary">Une personne dont le périmètre d’accès est « sa direction » ou « son service » ne voit que les lignes de sa direction ;
+            « son pôle » : les directions de son pôle. L’administrateur et les personnes qui voient toute l’organisation gardent la vue complète.
+            Désactivé : toute personne autorisée voit tout le budget.</span></label>
+      </div>
+      <div id="bloc-filtrage" {{ 'hidden' if not r.filtrage }}>
+        <input type="hidden" name="correspondance_envoyee" value="1">
+        <h3 class="h6 fw-semibold mt-2">Correspondance entre vos directions et la colonne « Direction / région » du fichier</h3>
+        {% if not valeurs %}
+          {{ pg.vide('Importez d’abord une exécution qui contient la colonne « Direction / région » : ses valeurs apparaîtront ici.', 'fa-table-columns') }}
+        {% elif not directions %}
+          {{ pg.vide('Aucune direction dans la structure de l’organisation.', 'fa-sitemap') }}
+        {% else %}
+          <p class="small text-secondary">Proposition automatique d’après les noms (par exemple « Direction régionale de Bouaké » ↔ « DR Bouaké ») : corrigez si besoin.</p>
+          {% for d in directions %}
+          <div class="bu-dir row g-2 align-items-start">
+            <div class="col-md-4"><strong class="small">{{ d.nom }}</strong>{% if auto[d.id] %}<div class="pg-second">proposition automatique</div>{% endif %}</div>
+            <div class="col-md-8 d-flex flex-wrap gap-2">
+              {% for v in valeurs %}
+              <div class="form-check form-check-inline me-1"><input class="form-check-input" type="checkbox" id="dir_{{ d.id }}_{{ loop.index }}" name="dir_{{ d.id }}" value="{{ v }}" {{ 'checked' if v in proposition[d.id] }}>
+                <label class="form-check-label small" for="dir_{{ d.id }}_{{ loop.index }}">{{ v }}</label></div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+    {% endcall %}
+
+    <button class="btn btn-primary mb-4"><i class="fas fa-check me-1"></i>Enregistrer</button>
+  </form>
+</div>
+<script>
+(function () {
+  var c = document.getElementById('controles_actifs'), bc = document.getElementById('bloc-controles');
+  var f = document.getElementById('filtrage'), bf = document.getElementById('bloc-filtrage');
+  if (c) c.addEventListener('change', function () { bc.disabled = !c.checked; });
+  if (f) f.addEventListener('change', function () { bf.hidden = !f.checked; });
+  function tout(v) { return function (e) { e.preventDefault(); bc.querySelectorAll('input[type=checkbox]').forEach(function (x) { x.checked = v; }); }; }
+  var a = document.getElementById('tout-cocher'), b = document.getElementById('tout-decocher');
+  if (a) a.addEventListener('click', tout(true));
+  if (b) b.addEventListener('click', tout(false));
+})();
+</script>
+{% endblock %}
