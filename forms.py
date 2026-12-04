@@ -8,6 +8,7 @@ from wtforms.validators import DataRequired, Email, Length, EqualTo, NumberRange
 from flask_wtf.file import FileAllowed, FileRequired, MultipleFileField 
 from wtforms.widgets import TextArea, CheckboxInput, ListWidget
 import json
+import re
 from datetime import datetime
 
 # Fonction utilitaire pour convertir en int ou None

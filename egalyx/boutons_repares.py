@@ -146,12 +146,24 @@ def modele_permissions_appliquer(id):
 
 # ------------------------------------------------------------------ incidents
 def incident_supprimer_definitivement(incident_id):
+    """Appel JavaScript (réponse JSON) ou formulaire de la page des archives (message puis retour aux archives :
+    recette du 04/12/2026, la page appelait une adresse inexistante et ne s'affichait plus dès qu'un incident était archivé)."""
+    formulaire = request.method == 'POST' and not request.is_json and request.headers.get('X-Requested-With') != 'XMLHttpRequest' \
+        and 'csrf_token' in request.form
+
+    def repondre(ok, message, code=200):
+        if formulaire:
+            from flask import flash
+            flash(message, 'success' if ok else 'danger')
+            return redirect(url_for('incidents_archives'))
+        return jsonify({'success': True, 'message': message}) if ok else _json_refus(message, code)
+
     M = _m()
     inc = _obtenir(M.Incident, incident_id)
     if not inc.peut_supprimer_definitivement(current_user):
-        return _json_refus('Seuls les administrateurs peuvent supprimer définitivement un incident.')
+        return repondre(False, 'Seuls les administrateurs peuvent supprimer définitivement un incident.', 403)
     if not inc.is_archived:
-        return _json_refus('Archivez d\'abord l\'incident.', 400)
+        return repondre(False, 'Archivez d\'abord l\'incident.', 400)
     ref = inc.reference
     try:
         M.IncidentHistorique.query.filter_by(incident_id=inc.id).delete(synchronize_session=False)
@@ -164,8 +176,8 @@ def incident_supprimer_definitivement(incident_id):
     except Exception as e:  # noqa: BLE001
         M.db.session.rollback()
         journal.warning('Suppression de l\'incident %s impossible : %s', ref, e)
-        return _json_refus('Cet incident est encore lié à d\'autres éléments : il reste archivé.', 409)
-    return jsonify({'success': True, 'message': f'Incident {ref} supprimé définitivement.'})
+        return repondre(False, 'Cet incident est encore lié à d\'autres éléments : il reste archivé.', 409)
+    return repondre(True, f'Incident {ref} supprimé définitivement.')
 
 
 # ------------------------------------------------------------------ KRI archivés

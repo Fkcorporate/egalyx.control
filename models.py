@@ -9101,80 +9101,59 @@ class Notification(db.Model):
         
     # Dans models.py - Notification
 
+    # entite_type → (endpoint, nom du paramètre) ; recette du 04/12/2026 : l'ancienne table d'adresses écrites à la main
+    # en contenait une dizaine qui n'existaient pas (constatation, recommandation, questionnaire, ticket, C2N, PCA…)
+    URLS_ENTITES = {
+        'risque': ('detail_risque', 'id'), 'risque_evalue': ('detail_risque', 'id'),
+        'cartographie': ('detail_cartographie', 'id'),
+        'plan_action': ('detail_plan_action', 'plan_id'),
+        'demande_reevaluation': ('detail_demande_reevaluation', 'demande_id'),
+        'reevaluation_demandee': ('detail_demande_reevaluation', 'demande_id'),
+        'reevaluation_validee': ('detail_demande_reevaluation', 'demande_id'),
+        'reevalidation_annulee': ('detail_demande_reevaluation', 'demande_id'),
+        'nouveau_risque_propose': ('detail_demande_reevaluation', 'demande_id'),
+        'audit': ('detail_audit', 'id'), 'audit_satisfaction': ('satisfaction_audit.questionnaire', 'audit_id'),
+        'recommandation': ('recommandations.fiche', 'reco_id'),
+        'kri': ('detail_kri', 'kri_id'),
+        'incident': ('detail_incident', 'id'), 'escalade_incident': ('detail_incident', 'id'),
+        'veille': ('detail_veille', 'veille_id'), 'veille_reglementaire': ('detail_veille', 'veille_id'),
+        'questionnaire': ('editer_questionnaire', 'id'),
+        'processus': ('detail_processus', 'id'), 'logigramme': ('editer_logigramme', 'id'),
+        'ticket': ('details_ticket', 'ticket_id'), 'support': ('details_ticket', 'ticket_id'),
+        'dispositif': ('detail_dispositif', 'dispositif_id'),
+        'plan_continuite': ('detail_plan_pca', 'plan_id'), 'pca': ('detail_plan_pca', 'plan_id'),
+        'campagne': ('detail_campagne_controle', 'campagne_id'),
+        'qualite': ('detail_plan_qualite', 'plan_id'),
+    }
+    URLS_SANS_ID = {'c2n': 'c2n_liste_planifications', 'controle_interne_n2': 'c2n_liste_planifications',
+                    'tableau_bord': 'tableau_de_bord_strategique', 'user': 'profil_utilisateur',
+                    'utilisateur': 'profil_utilisateur', 'mesure_kri': 'liste_kri'}
+
     def get_url(self):
-        """Retourne l'URL vers l'entité - Version COMPLÈTE avec toutes les routes"""
-        if not self.entite_type or not self.entite_id:
+        """Adresse de l'élément concerné : celle enregistrée avec la notification (donnees_supplementaires['url'],
+        adresse interne seulement), sinon celle de l'entité ; « # » si aucune."""
+        from flask import url_for
+        extra = self.donnees_supplementaires if isinstance(self.donnees_supplementaires, dict) else {}
+        url = extra.get('url') if extra else None
+        if isinstance(url, str) and url.startswith('/') and not url.startswith('//'):
+            return url
+        if not self.entite_type:
             return '#'
-        
-        # === MAPPING COMPLET DES ENTITÉS ===
-        urls = {
-            # === RISQUES ===
-            'risque': f'/risque/{self.entite_id}',
-            'risque_evalue': f'/risque/{self.entite_id}',
-            
-            # === CARTOCRAPHIE ===
-            'cartographie': f'/cartographie/{self.entite_id}',
-            
-            # === PLANS D'ACTION ===
-            'plan_action': f'/audit/plan-action/{self.entite_id}',
-            
-            # === DEMANDES DE RÉÉVALUATION ===
-            'demande_reevaluation': f'/demande-reevaluation/{self.entite_id}',
-            'reevaluation_demandee': f'/demande-reevaluation/{self.entite_id}',
-            'reevaluation_validee': f'/demande-reevaluation/{self.entite_id}',
-            'reevalidation_annulee': f'/demande-reevaluation/{self.entite_id}',
-            'nouveau_risque_propose': f'/demande-reevaluation/{self.entite_id}',
-            
-            # === AUDIT ===
-            'audit': f'/audit/{self.entite_id}',
-            'audit_satisfaction': f'/audit-suivi/{self.entite_id}/satisfaction',
-            'constatation': f'/audit/constatation/{self.entite_id}',
-            'recommandation': f'/audit/recommandation/{self.entite_id}',
-            
-            # === KRI ===
-            'kri': f'/kri/{self.entite_id}',
-            'mesure_kri': f'/kri/mesure/{self.entite_id}',
-            
-            # === INCIDENTS ===
-            'incident': f'/incident/{self.entite_id}',
-            'escalade_incident': f'/incident/{self.entite_id}',
-            
-            # === VEILLE ===
-            'veille': f'/veille/{self.entite_id}',
-            'veille_reglementaire': f'/veille/{self.entite_id}',
-            
-            # === QUESTIONNAIRES ===
-            'questionnaire': f'/questionnaire/{self.entite_id}',
-            'reponse_questionnaire': f'/questionnaire/reponse/{self.entite_id}',
-            
-            # === PROCESSUS ===
-            'processus': f'/processus/{self.entite_id}',
-            'logigramme': f'/logigramme/{self.entite_id}',
-            
-            # === C2N ===
-            'c2n': f'/c2n/{self.entite_id}',
-            'controle_interne_n2': f'/c2n/{self.entite_id}',
-            
-            # === TICKETS ===
-            'ticket': f'/support/ticket/{self.entite_id}',
-            'support': f'/support/ticket/{self.entite_id}',
-            
-            # === UTILISATEURS ===
-            'user': f'/profil/{self.entite_id}',
-            'utilisateur': f'/profil/{self.entite_id}',
-            
-            # === DISPOSITIFS ===
-            'dispositif': f'/dispositif/{self.entite_id}',
-            
-            # === AUTRES ===
-            'qualite': f'/qualite/{self.entite_id}',
-            'campagne': f'/campagne/{self.entite_id}',
-            'pca': f'/pca/{self.entite_id}',
-            'plan_continuite': f'/pca/plan/{self.entite_id}',
-            'tableau_bord': f'/tableau-bord/{self.entite_id}',
-        }
-        
-        return urls.get(self.entite_type, '#')
+        try:
+            if self.entite_type == 'constatation' and self.entite_id:
+                c = Constatation.query.get(self.entite_id)
+                return url_for('detail_audit', id=c.audit_id) if c is not None and c.audit_id else '#'
+            if self.entite_type in self.URLS_SANS_ID:
+                return url_for(self.URLS_SANS_ID[self.entite_type])
+            if self.entite_type in self.URLS_ENTITES and self.entite_id:
+                endpoint, param = self.URLS_ENTITES[self.entite_type]
+                kw = {param: self.entite_id}
+                if endpoint == 'recommandations.fiche':
+                    kw['source'] = 'audit'
+                return url_for(endpoint, **kw)
+        except Exception:  # noqa: BLE001  — route absente de cette installation
+            return '#'
+        return '#'
 
 
     
@@ -22172,3 +22151,15 @@ class PhotoProfil(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
     donnees = db.deferred(db.Column(db.LargeBinary, nullable=False))   # chargée seulement pour servir l'image
     updated_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class ConfigurationFichier(db.Model):
+    """Catégories de fichiers propres à une organisation (Paramétrage > Fichiers). Recette du 04/12/2026 : le modèle
+    était utilisé par app.py mais n'existait pas (ajout et suppression de catégorie en erreur)."""
+    __tablename__ = 'configurations_fichier'
+    __table_args__ = (db.UniqueConstraint('client_id', 'categorie', name='uq_configuration_fichier_client_categorie'),)
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    categorie = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

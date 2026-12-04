@@ -102,6 +102,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
 from markupsafe import escape, Markup
 from sqlalchemy import event, and_, or_, not_, text
+from sqlalchemy.exc import IntegrityError  # recette du 04/12/2026 : utilisé par « Nouvel organisme » sans être importé
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from forms_dispositifs import (
@@ -10176,6 +10177,7 @@ def super_admin_upgrade_client(client_id):
     # Récupérer les formules disponibles
     formules = FormuleAbonnement.query.filter_by(is_active=True).order_by(FormuleAbonnement.ordre_affichage).all()
     
+    from forms_admin import ClientUpgradeForm   # recette du 04/12/2026 : import manquant (« Changer de formule » en erreur)
     form = ClientUpgradeForm()
     form.formule_id.choices = [(f.id, f"{f.nom} - {f.prix_mensuel}€/mois") for f in formules]
     
@@ -16399,7 +16401,39 @@ def send_gestionnaire_creation_email(gestionnaire, created_by, password):
         password: Mot de passe en clair
     """
     send_user_creation_email(gestionnaire, created_by, password, is_gestionnaire=True)
-    
+
+
+def send_user_creation_email(user, created_by, password, is_gestionnaire=False):
+    """E-mail de bienvenue d'un utilisateur créé par l'administrateur ou le gestionnaire de son organisation :
+    identifiant, mot de passe initial et adresse de connexion. Lève une exception si l'envoi échoue (les appelants
+    l'interceptent et préviennent la personne qui a créé le compte). Recette du 04/12/2026 : la fonction était
+    appelée mais n'existait pas, si bien qu'aucun nouvel utilisateur ne recevait ses identifiants."""
+    from egalyx import courriel as _courriel
+    if not getattr(user, 'email', None):
+        raise ValueError("pas d'adresse e-mail")
+    organisation = getattr(getattr(user, 'client', None), 'nom', None) or 'votre organisation'
+    try:
+        adresse = request.host_url.rstrip('/') + url_for('login')
+    except Exception:  # noqa: BLE001  — hors requête
+        adresse = (os.environ.get('EGALYX_URL_PUBLIQUE') or 'https://egalyx.com').rstrip('/') + '/login'
+    role = 'gestionnaire' if is_gestionnaire else 'utilisateur'
+    auteur = getattr(created_by, 'username', None) or "l'administrateur"
+    sujet = f'Votre accès à Egalyx Control — {organisation}'
+    texte = (f"Bonjour {user.username},\n\n"
+             f"{auteur} vous a créé un compte {role} sur Egalyx Control pour {organisation}.\n\n"
+             f"Identifiant : {user.username}\nMot de passe initial : {password}\nConnexion : {adresse}\n\n"
+             "Changez ce mot de passe dès votre première connexion (Mon profil). Ces identifiants sont personnels.\n\n"
+             "— L'équipe Egalyx Control")
+    e = lambda x: str(escape(x))  # noqa: E731
+    html = (f"<p>Bonjour {e(user.username)},</p><p>{e(auteur)} vous a créé un compte {role} sur <strong>Egalyx Control</strong> "
+            f"pour {e(organisation)}.</p><p>Identifiant : <strong>{e(user.username)}</strong><br>Mot de passe initial : "
+            f"<strong>{e(password)}</strong><br>Connexion : <a href=\"{e(adresse)}\">{e(adresse)}</a></p>"
+            "<p>Changez ce mot de passe dès votre première connexion (Mon profil). Ces identifiants sont personnels.</p>"
+            "<p>— L'équipe Egalyx Control</p>")
+    if not _courriel.envoyer([user.email], sujet, texte, html):
+        raise RuntimeError("envoi de l'e-mail impossible (serveur d'envoi non configuré ou refus)")
+    return True
+
 
 @app.route('/super-admin/client/<int:id>/fix-subdomain', methods=['GET'])
 @login_required
@@ -21300,7 +21334,7 @@ def admin_editer_template(id):
             db.session.commit()
             
             flash('Template mis à jour avec succès', 'success')
-            return redirect(url_for('admin_template_permissions'))
+            return redirect(url_for('admin_templates_permissions'))
             
         except Exception as e:
             db.session.rollback()
@@ -23173,6 +23207,7 @@ def reorganiser_champs():
 @login_required
 def supprimer_categorie_fichier():
     """Supprimer une catégorie de fichier avec isolation multi-tenant"""
+    from models import ConfigurationFichier   # recette du 04/12/2026 : modèle ajouté (il manquait)
     if not current_user.has_permission('can_manage_settings'):
         flash('Accès non autorisé', 'error')
         return redirect(url_for('dashboard'))
@@ -23204,7 +23239,7 @@ def supprimer_categorie_fichier():
         
         if config:
             # Vérifier si la catégorie est utilisée dans des fichiers
-            fichiers_count = FichierRisque.query.filter_by(categorie=categorie).count()
+            fichiers_count = FichierRisque.query.filter_by(categorie=categorie, client_id=client_id).count()  # sa propre organisation seulement
             if fichiers_count > 0:
                 flash(f'La catégorie "{categorie}" est utilisée dans {fichiers_count} fichier(s) et ne peut pas être supprimée', 'error')
                 return redirect(url_for('parametrage_fichiers'))
@@ -23232,6 +23267,7 @@ def supprimer_categorie_fichier():
 @login_required
 def ajouter_categorie_fichier():
     """Ajouter une catégorie de fichier avec isolation multi-tenant"""
+    from models import ConfigurationFichier   # recette du 04/12/2026 : modèle ajouté (il manquait)
     if not current_user.has_permission('can_manage_settings'):
         flash('Accès non autorisé', 'error')
         return redirect(url_for('dashboard'))
@@ -23369,6 +23405,7 @@ def get_client_parametrage_filtre(model_class, **filters):
 
 def get_fichier_configuration():
     """Récupère la configuration des fichiers pour le client actuel"""
+    from models import ConfigurationFichier   # recette du 04/12/2026 : modèle ajouté (il manquait)
     # Configuration de base
     base_config = {
         'extensions': list(app.config.get('ALLOWED_EXTENSIONS', [])),
@@ -26250,8 +26287,46 @@ def get_stats_pays_detail(pays_id):
             'veille': {'total': 0, 'a_surveiller': 0, 'echeance_proche': 0}
         }
     
-    # ... (le reste du code pour les risques, dmr, plans)
-    
+    # Recette du 04/12/2026 : ce calcul manquait (texte « le reste du code… » laissé à la place), d'où une erreur sur
+    # tout pays ayant des cartographies. Même calcul que get_stats_pole_detail.
+    risques = Risque.query.filter(
+        Risque.cartographie_id.in_(carto_ids),
+        Risque.is_archived == False
+    ).all()
+    risque_ids = [r.id for r in risques]
+
+    critiques = 0
+    eleves = 0
+    for risque in risques:
+        derniere_eval = EvaluationRisque.query.filter_by(risque_id=risque.id)\
+            .order_by(EvaluationRisque.created_at.desc()).first()
+        if derniere_eval:
+            if derniere_eval.niveau_risque == 'Critique':
+                critiques += 1
+            elif derniere_eval.niveau_risque == 'Élevé':
+                eleves += 1
+
+    dmr = DispositifMaitrise.query.filter(
+        DispositifMaitrise.risque_id.in_(risque_ids),
+        DispositifMaitrise.is_archived == False
+    ).all() if risque_ids else []
+    dmr_efficaces = sum(1 for d in dmr if d.efficacite_reelle and d.efficacite_reelle >= 4)
+    dmr_inefficaces = sum(1 for d in dmr if d.efficacite_reelle and d.efficacite_reelle < 3)
+
+    today = _aujourdhui()
+    plans = PlanAction.query.filter(
+        PlanAction.risque_id.in_(risque_ids),
+        PlanAction.is_archived == False
+    ).all() if risque_ids else []
+    plans_retard = sum(1 for p in plans if p.date_fin_prevue and p.date_fin_prevue < today and p.statut != 'termine')
+    plans_en_cours = sum(1 for p in plans if p.statut == 'en_cours')
+    plans_termines = sum(1 for p in plans if p.statut == 'termine')
+
+    eval_total = EvaluationRisque.query.filter(
+        EvaluationRisque.risque_id.in_(risque_ids)
+    ).distinct(EvaluationRisque.risque_id).count() if risque_ids else 0
+    taux_eval = round((eval_total / len(risques) * 100) if risques else 0, 1)
+
     # ===== STATISTIQUES INCIDENTS =====
     incident_query = get_client_filter(Incident).filter_by(is_archived=False)
     if direction_names:
@@ -30604,7 +30679,7 @@ def api_formulaire_verification(dispositif_id):
         # Générer le formulaire HTML
         html = f'''
         <form method="POST" action="/dispositif/{dispositif_id}/verification/ajouter" id="formVerification">
-            <input type="hidden" name="csrf_token" value="{csrf_token()}">
+            <input type="hidden" name="csrf_token" value="{generate_csrf()}">
             
             <div class="mb-3">
                 <label class="form-label">Date de vérification :</label>
@@ -31920,7 +31995,7 @@ def lire_notification(notification_id):
             elif notification.entite_type == 'plan_action':
                 plan = PlanAction.query.get(notification.entite_id)
                 if plan:
-                    return redirect(url_for('detail_plan_action', id=notification.entite_id))
+                    return redirect(url_for('detail_plan_action', plan_id=notification.entite_id))
             
             # === DEMANDES DE RÉÉVALUATION ===
             elif notification.entite_type in ['demande_reevaluation', 'reevaluation_demandee', 
@@ -31942,13 +32017,13 @@ def lire_notification(notification_id):
             elif notification.entite_type == 'constatation':
                 constat = Constatation.query.get(notification.entite_id)
                 if constat:
-                    return redirect(url_for('detail_constatation', id=notification.entite_id))
+                    return redirect(url_for('detail_audit', id=constat.audit_id))   # recette 04/12/2026 : pas de page « constatation » seule
             
             # === RECOMMANDATIONS ===
             elif notification.entite_type == 'recommandation':
                 recommandation = Recommandation.query.get(notification.entite_id)
                 if recommandation:
-                    return redirect(url_for('detail_recommandation', id=notification.entite_id))
+                    return redirect(url_for('recommandations.fiche', source='audit', reco_id=notification.entite_id))
             
             # === KRI ===
             elif notification.entite_type == 'kri':
@@ -31972,7 +32047,7 @@ def lire_notification(notification_id):
             elif notification.entite_type == 'questionnaire':
                 questionnaire = Questionnaire.query.get(notification.entite_id)
                 if questionnaire:
-                    return redirect(url_for('detail_questionnaire', id=notification.entite_id))
+                    return redirect(url_for('editer_questionnaire', id=notification.entite_id))
             
             # === PROCESSUS ===
             elif notification.entite_type == 'processus':
@@ -31984,7 +32059,7 @@ def lire_notification(notification_id):
             elif notification.entite_type == 'logigramme':
                 logigramme = ProcessusActivite.query.get(notification.entite_id)
                 if logigramme:
-                    return redirect(url_for('detail_logigramme', id=notification.entite_id))
+                    return redirect(url_for('editer_logigramme', id=notification.entite_id))
             
             # === DISPOSITIFS ===
             elif notification.entite_type == 'dispositif':
@@ -31996,12 +32071,11 @@ def lire_notification(notification_id):
             elif notification.entite_type in ['ticket', 'support']:
                 ticket = TicketSupport.query.get(notification.entite_id)
                 if ticket:
-                    return redirect(url_for('detail_ticket_support', id=notification.entite_id))
+                    return redirect(url_for('details_ticket', ticket_id=notification.entite_id))
             
             # === C2N ===
             elif notification.entite_type in ['c2n', 'controle_interne_n2']:
-                # À adapter selon votre modèle C2N
-                return redirect(url_for('c2n_detail', id=notification.entite_id))
+                return redirect(url_for('c2n_liste_planifications'))
             
             # === TABLEAU DE BORD ===
             elif notification.entite_type == 'tableau_bord':
@@ -36497,6 +36571,7 @@ def api_incident_lier_dispositif(incident_id):
         db.session.commit()
         
         # Analyser l'impact
+        from models import IncidentDispositifService   # recette du 04/12/2026 : import manquant
         impact = IncidentDispositifService.evaluer_impact_sur_dispositif(incident_id, dispositif_id)
         
         # Journaliser
@@ -38971,7 +39046,8 @@ def nouveau_ticket_support():
 def send_ticket_confirmation_email(ticket):
     """Envoie un email de confirmation pour le ticket"""
     try:
-        from email_service import email_service
+        # recette du 04/12/2026 : « from email_service import … » visait un module inexistant, si bien qu'aucune
+        # confirmation de ticket n'était envoyée ; le service d'e-mail est celui défini plus haut dans app.py.
         
         sujet = f"Confirmation de votre ticket {ticket.reference} - Egalyx Control"
         
@@ -41075,7 +41151,7 @@ def preferences_notifications():
             
             db.session.commit()
             flash('Préférences de notifications sauvegardées avec succès', 'success')
-            return redirect(url_for('liste_notifications'))
+            return redirect(url_for('notifications.liste_notifications'))
             
         except Exception as e:
             db.session.rollback()
@@ -43100,11 +43176,9 @@ def sync_veille_auto():
     """Synchronisation automatique quotidienne"""
     with app.app_context():
         try:
-            _journal("🔄 Démarrage synchronisation automatique veille...")
-            # Légifrance
-            # ... (même logique que la route, mais sans current_user)
-            # Utiliser le premier admin du client comme created_by
-            _journal("✅ Synchronisation auto terminée")
+            # Recette du 04/12/2026 : cette tâche n'a jamais rien synchronisé (logique non écrite) mais annonçait
+            # « terminée ». On le dit tel quel ; la synchronisation se lance depuis la page Veille réglementaire.
+            _journal("ℹ️ Synchronisation automatique de la veille non active : lancez-la depuis la page Veille réglementaire.")
         except Exception as e:
             _journal(f"❌ Erreur sync auto : {e}")
 
@@ -43418,7 +43492,7 @@ def veille_creer_risque(veille_id):
                      'risque', risque.id)
         
         flash(f'✅ Risque {risque.reference} créé avec succès', 'success')
-        return redirect(url_for('voir_risque', risque_id=risque.id))
+        return redirect(url_for('detail_risque', id=risque.id))
     except Exception as e:
         db.session.rollback()
         flash(f'❌ Erreur: {str(e)}', 'error')
@@ -43714,7 +43788,8 @@ def restaurer_veille(id):
 @permission_required('can_manage_regulatory')
 def supprimer_veille(id):
     """Supprimer définitivement une veille (uniquement si archivée)"""
-    action = get_client_filter(ActionConformite).filter_by(id=action_id).first_or_404()
+    # recette du 04/12/2026 : la ligne lisait une « action » inexistante (copier-coller), la suppression échouait toujours
+    veille = get_client_filter(VeilleReglementaire).filter_by(id=id).first_or_404()
     
     if not check_client_access(veille):
         flash('Accès non autorisé', 'error')
@@ -45031,9 +45106,9 @@ def api_service_equipe(service_id):
 def admin_organigramme_exporter(format):
     """Exporter l'organigramme dans différents formats"""
     
-    formats_autorises = ['pdf', 'png', 'html']
+    formats_autorises = ['html']   # recette du 04/12/2026 : PDF et PNG n'ont jamais été écrits (erreur à chaque export)
     if format not in formats_autorises:
-        flash('Format non supporté', 'error')
+        flash('Seul l’export HTML est disponible : ouvrez-le puis « Imprimer » pour obtenir un PDF.', 'warning')
         return redirect(url_for('admin_organigramme'))
     
     # Vérifier la permission
@@ -54916,24 +54991,33 @@ def importer_risques(df, client_id, user_id):
 
 
 def importer_audits(df, client_id, user_id):
-    """Importer des audits depuis Excel"""
+    """Importer des audits depuis Excel (colonnes : titre, description, type_audit, statut, date_debut_prevue, date_fin_prevue).
+    Recette du 04/12/2026 : pandas n'était pas importé et la référence pouvait se répéter."""
+    import pandas as pd
+    annee = datetime.utcnow().year
     succes = 0
     erreurs = 0
     details = []
     
     for index, row in df.iterrows():
         try:
-            # Générer référence
-            ref_count = Audit.query.filter_by(client_id=client_id).count() + 1
-            reference = f"AUD-{ref_count:04d}"
-            
+            # Générer une référence libre pour ce client
+            n = Audit.query.filter_by(client_id=client_id).count() + 1
+            reference = f"AUD-{annee}-{n:04d}"
+            while Audit.query.filter_by(client_id=client_id, reference=reference).first():
+                n += 1
+                reference = f"AUD-{annee}-{n:04d}"
+            def texte(cle, defaut=''):
+                v = row.get(cle, defaut)
+                return defaut if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip() or defaut
+
             # Créer l'audit
             audit = Audit(
                 reference=reference,
-                titre=row.get('titre', 'Audit importé'),
-                description=row.get('description', ''),
-                type_audit=row.get('type_audit', 'interne'),
-                statut=row.get('statut', 'planifie'),
+                titre=texte('titre', 'Audit importé')[:200],
+                description=texte('description'),
+                type_audit=texte('type_audit', 'interne'),
+                statut=texte('statut', 'planifie'),
                 created_by=user_id,
                 client_id=client_id
             )
@@ -54944,7 +55028,8 @@ def importer_audits(df, client_id, user_id):
             if 'date_fin_prevue' in row and pd.notna(row['date_fin_prevue']):
                 audit.date_fin_prevue = pd.to_datetime(row['date_fin_prevue']).date()
             
-            db.session.add(audit)
+            with db.session.begin_nested():     # une ligne en erreur n'annule pas les autres
+                db.session.add(audit)
             succes += 1
             details.append({'ligne': index + 2, 'statut': 'succes', 'reference': reference})
             
@@ -55106,6 +55191,11 @@ def api_import_excel():
     
     if not type_import:
         return jsonify({'success': False, 'error': 'Type d\'import requis'}), 400
+    # recette du 04/12/2026 : seuls les risques et les audits s'importent ici ; les autres types créaient un import
+    # « en cours » jamais terminé puis une erreur. Message clair avant toute écriture.
+    if type_import not in ('risques', 'audits'):
+        return jsonify({'success': False, 'error': 'Cet import n\'est pas disponible depuis cet écran : importez les risques '
+                        'ou les audits (les recommandations, plans d\'action et KRI se créent depuis leurs modules).'}), 400
     
     try:
         # Lire le fichier
@@ -55171,9 +55261,7 @@ def api_import_excel():
                 df, client_id, current_user.id, import_job.id, carto
             )
         elif type_import == 'audits':
-            resultats = importer_audits_corrige(df, client_id, current_user.id, import_job.id)
-        elif type_import == 'constatations':
-            resultats = importer_constatations_corrige(df, client_id, current_user.id, import_job.id)
+            resultats = importer_audits(df, client_id, current_user.id)
         else:
             return jsonify({'success': False, 'error': 'Type non supporté'}), 400
         
@@ -55437,8 +55525,10 @@ def tester_webhook(webhook_id):
     """Tester un webhook"""
     webhook = WebhookConfiguration.query.get_or_404(webhook_id)
     
-    if webhook.client_id != current_user.client_id and not current_user.is_client_admin:
+    # recette du 04/12/2026 : un administrateur pouvait tester le webhook d'une autre organisation
+    if webhook.client_id != current_user.client_id and current_user.role != 'super_admin':
         return jsonify({'success': False, 'error': 'Permission refusée'}), 403
+    from services.webhook_service import WebhookService   # import manquant
     
     test_data = {
         'test': True,
@@ -71989,7 +72079,7 @@ def editer_questionnaire(id):
     
     # Gérer la soumission du formulaire de mise à jour si c'est un POST
     if request.method == 'POST':
-        return update_questionnaire_post(id)
+        return update_questionnaire(id)   # recette du 04/12/2026 : appelait une fonction inexistante
     
     return render_template('questionnaire/editer.html', 
                          questionnaire=questionnaire,

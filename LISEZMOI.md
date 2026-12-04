@@ -702,6 +702,7 @@ EGALYX_MAJ_SCHEMA_AUTO=1
 ```
 
 ## Points d'attention
+- **Recette du 04/12/2026** : migrations 0021 (photos de profil) et 0022 (catégories de fichiers, table `configurations_fichier`) ; les tables se créent aussi seules au démarrage. Les liens d'action vers des adresses POST portent l'attribut `data-post` (envoi en POST avec le jeton CSRF, voir `templates/_partials/securite_client.html`). `tests/test_recette.py` bloque le retour des anomalies corrigées (noms indéfinis, liens d'action, notifications, migrations).
 - **Photos de profil** : elles sont désormais gardées en base (table `photos_profil`, migration 0021) et ne disparaissent plus à chaque déploiement. Les photos encore présentes dans `instance/avatars/` sont reprises en base à leur première lecture.
 - **Autres fichiers déposés** (logos, preuves, lettres de mission, papier à en-tête…) : ils restent sur le disque. Sur Render, ils ne survivent aux déploiements que si un **disque persistant** est attaché au service (monté sur `/var/data`, voir `render.yaml`) ; sans disque, ils sont effacés à chaque déploiement.
 - **2FA des administrateurs** : à la première connexion après la mise à jour, chaque administrateur doit activer la 2FA. Un administrateur peut réinitialiser la 2FA d'un utilisateur depuis la liste des utilisateurs (icône téléphone).

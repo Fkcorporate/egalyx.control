@@ -7,6 +7,8 @@
 - /debug/create-user-form : outil de développement resté en production. Il n'a pas sa place sur
   le site public : on répond 404.
 - /plan-action/<id>/gantt : corrigé dans templates/audit/gantt.html (bornes de dates).
+- /commentaire/ajouter (recette du 04/12/2026) : écrivait dans un modèle « Commentaire » qui n'existe pas et n'est
+  appelée par aucun écran : 404 au lieu d'une erreur 500.
 """
 from flask import abort, redirect
 
@@ -23,3 +25,8 @@ def enregistrer(app):
         def debug_create_user_form(*a, **k):
             abort(404)
         vues['debug_create_user_form'] = debug_create_user_form
+
+    if 'ajouter_commentaire' in vues:
+        def ajouter_commentaire(*a, **k):
+            abort(404)
+        vues['ajouter_commentaire'] = ajouter_commentaire

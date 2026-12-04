@@ -782,3 +782,13 @@ CARTE = {'activer_campagne': {'campagne_id': 'CampagneEvaluation'},
  'webhook_formule_updated': {'formule_id': 'FormuleAbonnement'},
  'webhook_logs': {'webhook_id': 'WebhookConfiguration'},
  'workflow_approbation_audit': {'audit_id': 'Audit'}}
+
+# Recette du 04/12/2026 : routes dont l'identifiant n'était pas rattaché à un modèle (paramètre « id » générique) ;
+# sans cela, une autre organisation pouvait réordonner les catégories d'un questionnaire ou lancer la synchronisation
+# d'une cartographie qui ne lui appartient pas.
+CARTE.update({
+    'api_reorder_categories': {'id': 'Questionnaire'},
+    'api_reorder_questions': {'id': 'QuestionnaireCategorie'},
+    'export_analyse_ia': {'id': 'Cartographie'},
+    'synchroniser_cartographie': {'id': 'Cartographie'},
+})
