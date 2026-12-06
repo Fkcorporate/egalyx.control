@@ -99,8 +99,8 @@ def _lire(chemin, slug):
     if not desc:
         p = re.search(r'<p[^>]*>(.*?)</p>', corps, re.S)
         desc = _texte(p.group(1)) if p else ''
-    if len(desc) > 158:
-        desc = desc[:155].rsplit(' ', 1)[0] + '…'
+    if len(desc) > 160:
+        desc = desc[:157].rsplit(' ', 1)[0] + '…'
     mots = _bloc(src, 'meta_keywords')
     cat = entete.get('categorie') if entete.get('categorie') in CAT else categorie_de(slug, mots)
     nb_mots = len(_texte(corps).split())
@@ -118,7 +118,18 @@ def _lire(chemin, slug):
     }
 
 
-def catalogue(app):
+def catalogue(app, avec_programmes=False):
+    """Articles publiés (date atteinte), du plus récent au plus ancien. Un article daté dans le futur (publication
+    programmée, voir egalyx/articles_seo) n'apparaît nulle part avant sa date : ni liste, ni page, ni sitemap.
+    avec_programmes=True : tous, y compris ceux à venir (aperçu du super admin)."""
+    tous = _catalogue_complet(app)
+    if avec_programmes:
+        return tous
+    aujourdhui = date.today().isoformat()
+    return [a for a in tous if a['date'] <= aujourdhui]
+
+
+def _catalogue_complet(app):
     """Tous les articles (mis en cache, relus quand un fichier change)."""
     dossier = _dossier(app)
     try:
@@ -150,6 +161,20 @@ def _par_slug(app, slug):
         if a['slug'] == slug:
             return a
     return None
+
+
+def _super_admin():
+    try:
+        from flask_login import current_user
+        return bool(current_user.is_authenticated and getattr(current_user, 'role', None) == 'super_admin')
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def programmes(app):
+    """Articles à venir (date future), du plus proche au plus lointain."""
+    aujourdhui = date.today().isoformat()
+    return sorted((a for a in catalogue(app, avec_programmes=True) if a['date'] > aujourdhui), key=lambda a: a['date'])
 
 
 def lies(app, art, n=3):
@@ -212,6 +237,8 @@ def enregistrer(app):
         if not re.fullmatch(r'[A-Za-z0-9_\-]{1,120}', slug or '') or slug in SUSPENDUES or slug in PAS_ARTICLES:
             abort(404)
         art = _par_slug(app, slug)
+        if art is None and _super_admin():      # aperçu d'un article programmé, pour relecture avant publication
+            art = next((a for a in catalogue(app, avec_programmes=True) if a['slug'] == slug), None)
         if art is None:
             cible = _cache.get('redirections', {}).get(slug)
             if cible:
