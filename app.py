@@ -18521,6 +18521,20 @@ def gestionnaire_gerer_permissions(id):
         ('can_manage_budget', 'Gérer le contrôle budgétaire'),
         ('can_view_rapport_comite', "Rapport au comité d'audit"),
         ('can_sign_documents', 'Signer les documents'),
+
+        # Modules « excellence » (sur activation du super admin)
+        ('can_view_chiffrage', 'Voir le chiffrage des risques'),
+        ('can_manage_chiffrage', 'Saisir les fréquences et montants des risques'),
+        ('can_view_objectifs', 'Voir les objectifs stratégiques'),
+        ('can_manage_objectifs', 'Gérer les objectifs stratégiques'),
+        ('can_use_diagnostic', 'Lancer le diagnostic express'),
+        ('can_view_assurance_combinee', "Voir la carte de l'assurance combinée"),
+        ('can_view_rapports_regl', 'Voir les rapports réglementaires'),
+        ('can_manage_rapports_regl', 'Rédiger et valider les rapports réglementaires'),
+        ('can_use_releves_terrain', 'Saisir des relevés terrain'),
+        ('can_view_releves_terrain', 'Voir tous les relevés terrain'),
+        ('can_manage_portail_tiers', 'Envoyer des questionnaires aux tiers et revoir leurs réponses'),
+        ('can_manage_messagerie', 'Régler les notifications Teams / Slack'),
     ]
     
     # Ajouter dynamiquement les champs au formulaire

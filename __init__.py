@@ -35,6 +35,15 @@ import logging
 
 journal = logging.getLogger('egalyx')
 
+# Passerelle d'IA (egalyx/ia_passerelle.py) : posée dès l'import d'egalyx, c'est-à-dire avant que app.py et les
+# services lisent la clé d'IA ; toutes les demandes d'IA passent ensuite par elle (fournisseur, masquage, journal).
+try:
+    from egalyx import ia_passerelle as _ia_passerelle
+    _ia_passerelle.preparer_environnement()
+    _ia_passerelle.installer()
+except Exception as _e:  # noqa: BLE001
+    journal.warning("Passerelle d'IA non installée : %s", _e)
+
 
 def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, construire_dashboard=None):
     from egalyx import (base_donnees, double_auth, sso, parametres_risque, alerte, tiers, signature,
@@ -46,6 +55,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     base_donnees.enregistrer(app, db)
     from egalyx import cloisonnement
     cloisonnement.enregistrer(app)          # isolation des organisations sur toutes les routes
+    from egalyx import cloisonnement_listes
+    cloisonnement_listes.enregistrer(app)   # filet : les listes ne montrent que l'organisation de l'utilisateur
     from egalyx import questionnaires_publics
     questionnaires_publics.enregistrer(app)  # réponses publiques : questionnaire public, actif, dans ses dates
     double_auth.enregistrer(app)
@@ -76,6 +87,33 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     dossier_fige.enregistrer(app)                   # dossier de mission figé après le rapport définitif
     from egalyx import satisfaction_audit
     satisfaction_audit.enregistrer(app)             # avis des audités en fin de mission
+    from egalyx import fonction_audit
+    fonction_audit.enregistrer(app)                 # univers d'audit, qualité de la fonction (IIA 2024), charte
+    from egalyx import carto_processus
+    carto_processus.enregistrer(app)                # cartographie des processus (module sur activation du super admin)
+    from egalyx import ia_audit
+    ia_audit.enregistrer(app)                       # IA au cœur de l'audit : constats depuis les notes, premier jet du rapport
+    from egalyx import analyse_donnees
+    analyse_donnees.enregistrer(app)                # analyse des données d'audit (module sur activation du super admin)
+    from egalyx import profil_reglementaire
+    profil_reglementaire.enregistrer(app)           # profil réglementaire par organisation (Côte d'Ivoire / UEMOA, France / UE)
+    from egalyx import analyse_sources
+    analyse_sources.enregistrer(app)                # sources de données (connecteurs) et analyses programmées (audit continu)
+    try:                                    # paquet formation à la conformité (e-learning), s'il est installé
+        from egalyx import formation_conformite
+        formation_conformite.enregistrer(app)
+    except ImportError as e:
+        _journal(f"⚠️ Formation à la conformité non chargée : {e}")
+    from egalyx import budget
+    budget.enregistrer(app)                         # contrôle budgétaire (finances publiques), module sur activation du super admin
+    from egalyx import options_client
+    options_client.enregistrer(app)                 # options réservées au super admin (pont budget → audit, vocabulaire « Inspection »…)
+    from egalyx import excellence
+    excellence.enregistrer(app)                     # modules « excellence » : sur activation du super admin, client par client
+    from egalyx import assistant_donnees
+    assistant_donnees.enregistrer(app)              # assistant : tous les outils pour l'IA, couverture d'audit, indicateurs
+    from egalyx import assistant_budget
+    assistant_budget.enregistrer(app)               # assistant : exécution budgétaire (option du super admin « budget_assistant »)
     from egalyx import photo_profil
     photo_profil.enregistrer(app)
     try:                                   # paquet facultatif : /ci (301 vers l'accueil), /debug/create-user-form (404)
@@ -123,6 +161,11 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     anti_spam_contact.enregistrer(app, csrf=csrf)   # formulaire de contact du site : question, champ piège, limite par IP
     from egalyx import blog
     blog.enregistrer(app)                   # blog public : vrais articles, catégories, sitemap, SEO
+    try:                                    # guides publics (/guides/), sitemap-guides.xml, robots.txt, IndexNow
+        from egalyx import guides
+        guides.enregistrer(app)
+    except ImportError as e:
+        _journal(f"❌ Guides non chargés (fichier manquant ?) : {e}")
     from egalyx import connexion_client
     connexion_client.enregistrer(app)       # page de connexion aux couleurs du client (https://<client>.egalyx.com)
     try:                                    # paquet optionnel « nouvelle apparence » (classique / nouvelle au choix)
@@ -147,6 +190,11 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     signalements.enregistrer(app)           # signalements (ex-support) : déclarant, suivi, lien public protégé
     from egalyx import gestion_clients
     gestion_clients.enregistrer(app)        # super admin : supprimer / réinitialiser / exporter un client, synchroniser les droits
+    try:                                    # paquet corbeille, s'il est installé
+        from egalyx import corbeille
+        corbeille.enregistrer(app)
+    except ImportError as e:
+        _journal(f"⚠️ Corbeille non chargée : {e}")
     from egalyx import permissions_grille
     permissions_grille.enregistrer(app)     # grille des permissions issue du catalogue ; modules non souscrits verrouillés
     from egalyx import masquage
@@ -180,6 +228,18 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
         papier_entete.enregistrer(app)            # papier à en-tête PDF du client (rapport d'audit, lettre de mission)
         from egalyx import securite
         securite.enregistrer(app)                 # outils de débogage fermés en production, limite de connexion, en-têtes
+        from egalyx import installation
+        installation.enregistrer(app)             # on-premise : flask creer-super-admin, flask verifier-installation
+        from egalyx import licence
+        licence.enregistrer(app)                  # on-premise : clé de licence (inactive sauf EGALYX_LICENCE_REQUISE=1)
+        from egalyx import appreciation_reco
+        appreciation_reco.enregistrer(app)        # appréciation de l'auditeur sur chaque recommandation
+        from egalyx import categories_risque
+        categories_risque.enregistrer(app)        # catégories de risque par défaut (+ libellés lisibles)
+        from egalyx import cartouche_qualite
+        cartouche_qualite.enregistrer(app)        # cartouche qualité (code, date, version, page) du rapport d'audit
+        from egalyx import organigramme_gouvernance
+        organigramme_gouvernance.enregistrer(app)  # organigramme : CA / DG / fonctions rattachées / pôles en rangée
         from egalyx import boutons_repares
         boutons_repares.enregistrer(app)          # boutons qui appelaient une adresse inexistante
         from egalyx import statuts

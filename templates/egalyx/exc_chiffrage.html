@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Chiffrage des risques{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1320px">
+  {% call pg.entete('Chiffrage des risques', 'fa-coins', "Ce que les risques peuvent coûter en une année, comparé à l'appétence de l'organisation") %}
+    {% if gerer %}<a class="btn btn-sm btn-primary" href="{{ url_for('chiffrage.saisie') }}"><i class="fas fa-pen me-1"></i>Saisir les fréquences et montants</a>{% endif %}
+  {% endcall %}
+
+  {% if not res %}
+    {% call pg.carte() %}
+      {{ pg.vide("Aucun risque n'est encore chiffré. Pour chaque risque, indiquez combien de fois par an il se produit et ce qu'il coûte : l'outil calcule le reste.", 'fa-coins') }}
+      {% if gerer %}<div class="text-center pb-3"><a class="btn btn-primary" href="{{ url_for('chiffrage.saisie') }}">Commencer le chiffrage</a></div>{% endif %}
+    {% endcall %}
+  {% else %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Perte annuelle moyenne', montant(res.moyenne, dev)) }}
+    {{ pg.kpi('Mauvaise année (1 sur 20)', montant(res.p95, dev), '#B45309') }}
+    {{ pg.kpi('Très mauvaise année (1 sur 100)', montant(res.p99, dev), '#B91C1C') }}
+    {% if res.p_depasse is not none %}{{ pg.kpi("Risque de dépasser l'appétence", (res.p_depasse * 100)|round(1)|string|replace('.', ',') ~ ' %', '#B91C1C' if res.p_depasse > 0.05 else '#0D9488') }}
+    {% else %}{{ pg.kpi("Appétence en montant", 'non fixée') }}{% endif %}
+  </div>
+  <p class="aide mt-n2">{{ params|length }} risque(s) chiffré(s) sur {{ nb_risques }} · {{ '{:,}'.format(res.n)|replace(',', ' ') }} années simulées · mêmes données, mêmes résultats.</p>
+
+  <div class="grille2">
+    {% call pg.carte('Distribution des pertes annuelles', aide='Chaque barre : nombre d’années simulées avec ce niveau de pertes') %}{{ svg }}{% endcall %}
+    {% call pg.carte('Et si ?', aide="Effet d'une mesure sur un risque") %}
+      <form method="get" class="small">
+        <label class="form-label mb-1">Risque</label>
+        <select name="risque" class="form-select form-select-sm mb-2">{% for p in params %}<option value="{{ p.id }}" {{ 'selected' if et_si and et_si.risque.id == p.id }}>{{ p.intitule[:70] }}</option>{% endfor %}</select>
+        <div class="row g-2">
+          <div class="col-4"><label class="form-label mb-1">Fréquence / an</label><input name="frequence" class="form-control form-control-sm" placeholder="inchangée" value="{{ request.args.frequence or '' }}"></div>
+          <div class="col-4"><label class="form-label mb-1">Coût habituel</label><input name="median" class="form-control form-control-sm" placeholder="inchangé" value="{{ request.args.median or '' }}"></div>
+          <div class="col-4"><label class="form-label mb-1">Coût grave</label><input name="extreme" class="form-control form-control-sm" placeholder="inchangé" value="{{ request.args.extreme or '' }}"></div>
+        </div>
+        <label class="form-label mb-1 mt-2">Coût annuel de la mesure (facultatif)</label><input name="cout" class="form-control form-control-sm" value="{{ request.args.cout or '' }}">
+        <button class="btn btn-primary btn-sm w-100 mt-2">Simuler</button>
+      </form>
+      {% if et_si %}
+      <hr>
+      <div class="small">
+        <div class="d-flex justify-content-between"><span>Perte moyenne</span><strong class="{{ 'text-success' if et_si.delta_moyenne < 0 else 'text-danger' }}">{{ '%+.0f'|format(et_si.delta_moyenne) }} %</strong></div>
+        <div class="d-flex justify-content-between"><span>Très mauvaise année</span><strong class="{{ 'text-success' if et_si.delta_p99 < 0 else 'text-danger' }}">{{ '%+.0f'|format(et_si.delta_p99) }} %</strong></div>
+        <div class="d-flex justify-content-between"><span>Gain moyen par an</span><strong>{{ montant(et_si.avant.moyenne - et_si.apres.moyenne, dev) }}</strong></div>
+        {% if et_si.cout %}{% set gain = et_si.avant.moyenne - et_si.apres.moyenne %}
+        <div class="d-flex justify-content-between"><span>Coût de la mesure</span><strong>{{ montant(et_si.cout, dev) }}</strong></div>
+        <div class="mt-2 {{ 'text-success' if gain > et_si.cout else 'text-warning' }}">{{ 'La mesure rapporte plus qu’elle ne coûte en moyenne.' if gain > et_si.cout else 'En moyenne, la mesure coûte plus qu’elle ne rapporte : à justifier par la réduction des pertes extrêmes ou par une obligation.' }}</div>{% endif %}
+        {% if et_si.delta_p99 > -5 and et_si.delta_moyenne < -5 %}<div class="aide mt-2">La perte extrême bouge peu : elle vient surtout d'autres risques (voir le classement ci-dessous).</div>{% endif %}
+      </div>
+      {% endif %}
+    {% endcall %}
+  </div>
+
+  {% call pg.carte('Contribution par risque', aide='Classés par perte extrême (1 an sur 100)') %}
+  <div class="table-responsive"><table class="tbl">
+    <tr><th>Risque</th><th class="num">Fréquence / an</th><th class="num">Coût habituel</th><th class="num">Coût grave</th><th class="num">Perte moyenne / an</th><th class="num">Perte extrême</th></tr>
+    {% for c in res.contributions %}
+    <tr><td>{{ c.intitule }}</td><td class="num">{{ ('%g'|format(c.frequence))|replace('.', ',') }}</td><td class="num">{{ montant(c.median, dev) }}</td>
+      <td class="num">{{ montant(c.extreme, dev) if c.extreme else '—' }}</td><td class="num"><strong>{{ montant(c.moyenne, dev) }}</strong></td><td class="num">{{ montant(c.p99, dev) }}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="aide mt-2 mb-0">Méthode : nombre d'événements par an selon une loi de Poisson, coût de chaque événement selon une loi log-normale calée sur le coût habituel (médiane) et le coût grave (1 fois sur 20). Les risques sont supposés indépendants. Ce sont des ordres de grandeur pour décider, pas une prévision comptable.</p>
+  {% endcall %}
+  {% endif %}
+</div>
+{% endblock %}

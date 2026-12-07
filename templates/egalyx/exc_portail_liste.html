@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Portail tiers{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1200px">
+  {% call pg.entete('Portail tiers', 'fa-door-open', 'Le fournisseur ou le client remplit lui-même son questionnaire et dépose ses pièces') %}{% endcall %}
+  {% if lien %}<div class="alert alert-success"><strong>Lien personnel créé.</strong> À transmettre au tiers :<div class="input-group mt-2"><input class="form-control" value="{{ lien }}" readonly id="lien"><button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('lien').value)">Copier</button></div></div>{% endif %}
+  {% call pg.carte('Inviter un tiers') %}
+  {% if not tiers %}{{ pg.vide("Aucun tiers : créez d'abord le tiers dans « Tiers et LCB-FT ».") }}{% else %}
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-5"><label class="form-label">Tiers</label><select name="tiers_id" class="form-select">{% for t in tiers %}<option value="{{ t.id }}">{{ t.nom }}{% if t.reference %} ({{ t.reference }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label">E-mail du contact (facultatif)</label><input name="email" type="email" class="form-control"></div>
+    <div class="col-md-1"><label class="form-label">Jours</label><input name="jours" type="number" min="1" max="90" value="30" class="form-control"></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Créer le lien</button></div>
+  </form>{% endif %}
+  {% endcall %}
+  {% call pg.carte('Invitations') %}
+  {% if not invitations %}{{ pg.vide('Aucune invitation.') }}{% else %}
+  <table class="tbl"><tr><th>Tiers</th><th>Envoyé à</th><th>Statut</th><th class="num">Score</th><th>Créée le</th><th></th></tr>
+  {% for i in invitations %}{% set exp = i.statut in ('envoyee', 'en_cours') and i.expire_le and i.expire_le < maintenant %}
+  <tr><td>{{ noms.get(i.tiers_id, '—') }}</td><td>{{ i.envoye_a or '—' }}</td>
+    <td>{% if exp %}<span class="pastille p-neutre">expirée</span>{% elif i.statut == 'soumise' %}<span class="pastille {{ 'p-ok' if i.revu_le else 'p-att' }}">{{ 'revue' if i.revu_le else 'à revoir' }}</span>{% elif i.statut == 'annulee' %}<span class="pastille p-neutre">annulée</span>{% else %}<span class="pastille p-neutre">{{ 'en cours' if i.statut == 'en_cours' else 'envoyée' }}</span>{% endif %}</td>
+    <td class="num">{% if i.score is not none %}<span class="pastille {{ {'faible': 'p-ok', 'moyen': 'p-att', 'eleve': 'p-ko'}.get(i.niveau, 'p-neutre') }}">{{ i.score|int }}/100</span>{% else %}—{% endif %}</td>
+    <td>{{ pg.date(i.created_at) }}</td><td class="num"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('portail_tiers.revue', iid=i.id) }}">Ouvrir</a></td></tr>
+  {% endfor %}</table>{% endif %}
+  {% endcall %}
+</div>
+{% endblock %}

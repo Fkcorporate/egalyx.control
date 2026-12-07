@@ -1,0 +1,72 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf_token() }}"><meta name="theme-color" content="#13294B"><title>Relevé terrain — Egalyx</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Inter,sans-serif;background:#F1F5F9;color:#0F172A}
+header{background:linear-gradient(90deg,#0A1929,#1A3C6B);color:#fff;padding:14px 16px}header small{opacity:.75}header h1{font-size:19px;margin:2px 0 0}
+#etat{font-size:13px;padding:8px 16px;display:flex;gap:8px;align-items:center}.horsligne{background:#FEF3C7;color:#92400E}.enligne{background:#DCFCE7;color:#166534}
+.c{background:#fff;border-radius:14px;margin:12px;padding:14px;box-shadow:0 1px 4px rgba(15,23,42,.08)}label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,select,textarea{width:100%;font-size:16px;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;background:#fff}
+.lignes td{padding:4px 2px}.lignes input{text-align:right}.tot{font-weight:700}.ko{color:#DC2626}.ok{color:#0D9488}
+.btn{display:block;width:100%;border:0;border-radius:24px;padding:12px;font-size:16px;font-weight:600;margin-top:10px}.p{background:#0066CC;color:#fff}.s{background:#fff;color:#0066CC;border:1px solid #0066CC}
+.vign{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.vign img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+canvas{width:100%;height:130px;border:1px dashed #94A3B8;border-radius:10px;touch-action:none;background:#fff}.aide{font-size:12px;color:#64748B}
+.onglets{display:flex;gap:8px}.onglets button{flex:1;padding:9px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-size:15px}.onglets .actif{border-color:#0066CC;color:#0066CC;background:#EFF6FF;font-weight:600}
+</style></head><body>
+<header><small>Egalyx · relevé terrain</small><h1 id="titrePage">Inventaire de caisse</h1></header>
+<div id="etat"></div>
+<div class="c"><div class="onglets"><button type="button" id="o_caisse" class="actif">Inventaire de caisse</button><button type="button" id="o_constat">Constat</button></div>
+  <label>Lieu (agence, site)</label><input id="lieu" placeholder="ex. Agence de Korhogo">
+  <label>Mission d'audit (facultatif)</label><select id="audit"><option value="">—</option>{% for a in audits %}<option value="{{ a.id }}">{{ a.reference }} — {{ (a.titre or '')[:60] }}</option>{% endfor %}</select>
+</div>
+<div class="c" id="b_caisse"><label>Comptage</label><table class="lignes" style="width:100%">
+  {% for c in coupures %}<tr><td>{{ '{:,}'.format(c)|replace(',', ' ') }}</td><td style="width:55%"><input inputmode="numeric" data-c="{{ c }}" class="cp" placeholder="nombre"></td></tr>{% endfor %}
+  <tr><td>Pièces (montant)</td><td><input inputmode="numeric" id="pieces"></td></tr>
+  <tr><td>Solde théorique</td><td><input inputmode="numeric" id="theorique"></td></tr></table>
+  <div style="margin-top:8px">Total compté : <span class="tot" id="total">0</span><br>Écart : <span class="tot" id="ecart">—</span></div></div>
+<div class="c" id="b_constat" style="display:none"><label>Titre</label><input id="titre"><label>Description</label><textarea id="description" rows="4"></textarea>
+  <label>Gravité</label><select id="gravite"><option>faible</option><option selected>moyenne</option><option>élevée</option></select></div>
+<div class="c"><label>Photos</label><input type="file" id="photo" accept="image/*" capture="environment"><div class="vign" id="vign"></div>
+  <button type="button" class="btn s" id="geo">Ajouter ma position</button><div class="aide" id="pos"></div></div>
+<div class="c"><label>Signature de la personne présente</label><canvas id="sig"></canvas><button type="button" class="btn s" id="effacer" style="padding:6px">Effacer</button></div>
+<div class="c"><button type="button" class="btn p" id="garder">Enregistrer le relevé</button><div class="aide" style="margin-top:8px">Sans réseau, le relevé est gardé sur le téléphone et envoyé automatiquement au retour du réseau.</div></div>
+<div class="c"><div style="font-weight:600">En attente d'envoi : <span id="nb">0</span></div><button type="button" class="btn s" id="envoyer">Envoyer maintenant</button><a class="aide" href="/terrain/">Voir les relevés envoyés</a></div>
+<script>
+(function(){
+const $=id=>document.getElementById(id); let type='inventaire_caisse', photos=[], pos=null, dessine=false;
+// ---- stockage local (IndexedDB)
+function base(){return new Promise((ok,ko)=>{const r=indexedDB.open('egalyx_terrain',1);r.onupgradeneeded=()=>r.result.createObjectStore('releves',{keyPath:'uuid'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error);});}
+async function tx(mode,f){const db=await base();return new Promise((ok,ko)=>{const t=db.transaction('releves',mode);const s=t.objectStore('releves');const r=f(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ko(t.error);});}
+const tous=()=>tx('readonly',s=>s.getAll()), garder=o=>tx('readwrite',s=>s.put(o)), retirer=u=>tx('readwrite',s=>s.delete(u));
+// ---- interface
+function etat(){const e=$('etat');if(navigator.onLine){e.className='enligne';e.textContent='En ligne';}else{e.className='horsligne';e.textContent='Hors connexion — les relevés seront envoyés au retour du réseau';}}
+async function compter(){$('nb').textContent=(await tous()).length;}
+function onglet(t){type=t;$('o_caisse').className=t==='inventaire_caisse'?'actif':'';$('o_constat').className=t==='constat'?'actif':'';
+  $('b_caisse').style.display=t==='inventaire_caisse'?'':'none';$('b_constat').style.display=t==='constat'?'':'none';$('titrePage').textContent=t==='constat'?'Constat':'Inventaire de caisse';}
+$('o_caisse').onclick=()=>onglet('inventaire_caisse');$('o_constat').onclick=()=>onglet('constat');
+const fmt=n=>Math.round(n).toLocaleString('fr-FR');
+function calc(){let t=0;document.querySelectorAll('.cp').forEach(i=>t+=(parseInt(i.value)||0)*parseInt(i.dataset.c));t+=parseFloat($('pieces').value)||0;
+  $('total').textContent=fmt(t);const th=parseFloat($('theorique').value);if(isNaN(th)){$('ecart').textContent='—';$('ecart').className='tot';}else{const e=t-th;$('ecart').textContent=(e>0?'+':'')+fmt(e);$('ecart').className='tot '+(e===0?'ok':'ko');}}
+document.querySelectorAll('#b_caisse input').forEach(i=>i.oninput=calc);
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f||photos.length>=6)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const d=c.toDataURL('image/jpeg',0.7);photos.push(d);const v=document.createElement('img');v.src=d;$('vign').appendChild(v);URL.revokeObjectURL(img.src);};img.src=URL.createObjectURL(f);e.target.value='';};
+$('geo').onclick=()=>{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{pos=[p.coords.latitude,p.coords.longitude];$('pos').textContent='Position : '+pos[0].toFixed(4)+', '+pos[1].toFixed(4);},()=>{$('pos').textContent='Position indisponible';},{timeout:10000});};
+const cv=$('sig'),cx=cv.getContext('2d');function taille(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;cx.lineWidth=2;cx.lineCap='round';}taille();
+function pt(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];}
+cv.onpointerdown=e=>{dessine=true;const[p,q]=pt(e);cx.beginPath();cx.moveTo(p,q);cv.dataset.signe='1';};cv.onpointermove=e=>{if(!dessine)return;const[p,q]=pt(e);cx.lineTo(p,q);cx.stroke();};window.addEventListener('pointerup',()=>dessine=false);
+$('effacer').onclick=()=>{cx.clearRect(0,0,cv.width,cv.height);delete cv.dataset.signe;};
+function uuid(){return (crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12));}
+$('garder').onclick=async()=>{const d={};if(type==='inventaire_caisse'){document.querySelectorAll('.cp').forEach(i=>d['b'+i.dataset.c]=i.value);d.pieces=$('pieces').value;d.theorique=$('theorique').value;}
+  else{d.description=$('description').value;d.gravite=$('gravite').value;}
+  const o={uuid:uuid(),type:type,titre:type==='constat'?$('titre').value:('Inventaire de caisse'+($('lieu').value?' — '+$('lieu').value:'')),lieu:$('lieu').value,
+    audit_id:parseInt($('audit').value)||null,donnees:d,photos:photos.slice(),lat:pos?pos[0]:null,lon:pos?pos[1]:null,saisi_le:new Date().toISOString(),signature:cv.dataset.signe?cv.toDataURL('image/png'):null};
+  await garder(o);photos=[];$('vign').innerHTML='';$('effacer').onclick();document.querySelectorAll('input:not([type=file]),textarea').forEach(i=>i.value='');calc();await compter();alert('Relevé enregistré sur le téléphone.');envoyer();};
+let encours=false;
+async function envoyer(){if(encours||!navigator.onLine)return;encours=true;try{const l=await tous();if(!l.length)return;
+  const j=await fetch('/terrain/api/jeton',{credentials:'same-origin'});if(!j.ok)return;const jeton=(await j.json()).jeton;
+  for(const o of l){const r=await fetch('/terrain/api/releves',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':jeton},body:JSON.stringify(o)});
+    if(r.ok){const x=await r.json();if(x.ok)await retirer(o.uuid);}}}catch(e){}finally{encours=false;compter();}}
+$('envoyer').onclick=envoyer;window.addEventListener('online',()=>{etat();envoyer();});window.addEventListener('offline',etat);
+etat();compter();calc();envoyer();setInterval(envoyer,30000);
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/terrain/sw.js',{scope:'/terrain/'}).catch(()=>{});}
+})();
+</script></body></html>

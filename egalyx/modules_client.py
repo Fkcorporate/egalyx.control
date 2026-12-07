@@ -64,6 +64,23 @@ CATALOGUE = [
      'Conformité', ('can_manage_alertes',), ()),
     ('formation_conformite', 'Formation à la conformité (e-learning)', 'Modules à suivre en ligne et quiz (LCB-FT, anticorruption, RGPD, cybersécurité…), campagnes, relances, suivi et preuves',
      'Conformité', ('can_view_formation_conformite', 'can_manage_formation_conformite'), ()),
+    # ---- modules « excellence » : sur activation du super admin (fermés par défaut, même en suite complète)
+    ('chiffrage_risques', 'Chiffrage des risques', 'Pertes possibles en FCFA / euros par simulation (perte moyenne, 1 an sur 20, 1 an sur 100), comparaison à l’appétence, effet d’un plan d’action',
+     'Gestion des risques', ('can_view_chiffrage', 'can_manage_chiffrage'), ()),
+    ('objectifs_strategiques', 'Objectifs stratégiques', 'Objectifs du plan de la direction, avancement et risques qui les menacent',
+     'Gestion des risques', ('can_view_objectifs', 'can_manage_objectifs'), ()),
+    ('diagnostic_express', 'Diagnostic express (PME)', 'Questionnaire simple : cartographie, contrôles, plan d’action et indicateurs préparés automatiquement',
+     'Gestion des risques', ('can_use_diagnostic',), ()),
+    ('assurance_combinee', 'Assurance combinée', 'Qui contrôle quoi entre les trois lignes : trous d’assurance et chevauchements',
+     'Audit interne', ('can_view_assurance_combinee',), ()),
+    ('rapports_reglementaires', 'Rapports réglementaires pré-remplis', 'Rapport annuel UMOA, rapport du conseil CIMA, rapport COBAC : sections remplies depuis le dispositif, export Word',
+     'Audit interne', ('can_view_rapports_regl', 'can_manage_rapports_regl'), ()),
+    ('releves_terrain', 'Relevés terrain hors ligne', 'Inventaire de caisse, constat, visite : saisie sur téléphone sans réseau, photos, envoi au retour du réseau',
+     'Audit interne', ('can_use_releves_terrain', 'can_view_releves_terrain'), ()),
+    ('portail_tiers', 'Portail tiers', 'Lien personnel : le fournisseur ou le client remplit lui-même son questionnaire et dépose ses pièces',
+     'Conformité', ('can_manage_portail_tiers',), ()),
+    ('messagerie_equipe', 'Notifications Teams / Slack', 'Alertes KRI, incidents, échéances et « Ma semaine » envoyées dans la messagerie d’équipe',
+     'Outils', ('can_manage_messagerie',), ()),
     ('ia', 'Analyse IA', 'Analyses assistées par IA',
      'Outils', ('can_use_ia_analysis',), ('analyse_ia',)),
     ('api', 'API et intégrations', 'Clés API, webhooks, journaux d’appels',
@@ -76,7 +93,9 @@ GROUPES = ['Gestion des risques', 'Contrôle interne', 'Audit interne', 'Conform
 MODULE_DE_PERMISSION = {p: m[0] for m in CATALOGUE for p in m[4]}
 # Modules livrés sur demande : fermés tant que le super admin ne les a pas cochés pour le client
 # (même pour un client « sans restriction » ou suivant sa formule).
-SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite', 'controle_budgetaire'}
+SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite', 'controle_budgetaire',
+                  'chiffrage_risques', 'objectifs_strategiques', 'diagnostic_express', 'assurance_combinee',
+                  'rapports_reglementaires', 'releves_terrain', 'portail_tiers', 'messagerie_equipe'}
 
 PROFILS = {
     'audit': ('Cabinet ou service d’audit', 'Missions d’audit, programme, recommandations et plans d’action',

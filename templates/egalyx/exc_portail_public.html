@@ -1,0 +1,36 @@
+{% extends "egalyx/_public.html" %}
+{% block title %}Questionnaire d'évaluation — {{ organisation }}{% endblock %}
+{% block styles_page %}<style>.pq{padding:.8rem 0;border-top:1px solid #eef2f7}.pq .opt input{display:none}
+.pq .opt span{display:inline-block;border:1px solid #cbd5e1;border-radius:.6rem;padding:.35rem .9rem;margin:.2rem .3rem .2rem 0;cursor:pointer;font-size:.9rem}
+.pq .opt input:checked+span{border-color:#0066cc;background:#eff6ff;color:#0066cc;font-weight:600}.sec{margin-top:1.2rem;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:#64748b}</style>{% endblock %}
+{% block logo %}<i class="fas fa-shield-halved"></i> {{ organisation }}{% endblock %}
+{% block content %}
+<h1>Questionnaire d'évaluation</h1>
+<p class="pub-aide">Destinataire : <strong>{{ tiers.nom if tiers else '' }}</strong>{% if inv.expire_le %} · lien personnel valable jusqu'au {{ inv.expire_le.strftime('%d/%m/%Y') }}{% endif %} · aucun compte à créer.
+Vos réponses ne sont lues que par {{ organisation }}.</p>
+{% if inv.statut == 'soumise' %}
+  <div class="alert alert-success">Merci : votre questionnaire a été transmis le {{ inv.soumis_le.strftime('%d/%m/%Y') }}.</div>
+{% elif expire %}
+  <div class="alert alert-warning">Ce lien a expiré. Demandez un nouveau lien à votre contact chez {{ organisation }}.</div>
+{% else %}
+<div class="d-flex align-items-center gap-2 mb-2"><div class="progress flex-fill" style="height:8px"><div class="progress-bar" style="width:{{ (remplies / total * 100)|round|int }}%"></div></div><span class="small">{{ remplies }} / {{ total }}</span></div>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for titre, qs in sections %}
+  <div class="sec">{{ titre }}</div>
+  {% for qq in qs %}{% set code, q, type_, options = qq[0], qq[2], qq[3], qq[4] %}{% set v = (inv.reponses or {}).get(code) %}
+  <div class="pq"><div class="fw-semibold mb-1">{{ q }}</div>
+    {% if type_ == 'texte' %}<input name="{{ code }}" class="form-control" value="{{ v or '' }}" maxlength="500">
+    {% elif type_ == 'choix' %}{% for o in options %}<label class="opt"><input type="radio" name="{{ code }}" value="{{ o }}" {{ 'checked' if v == o }}><span>{{ libelles[o] }}</span></label>{% endfor %}
+    {% else %}{% if pieces.get(code) %}<div class="small text-success mb-1"><i class="fas fa-paperclip me-1"></i>{{ pieces[code].nom_fichier }} déposé</div>{% endif %}
+      <input type="file" name="{{ code }}" class="form-control" accept=".pdf,.png,.jpg,.jpeg"><div class="pub-aide">PDF, PNG ou JPEG, 5 Mo au plus.</div>{% endif %}
+  </div>
+  {% endfor %}{% endfor %}
+  <div class="d-flex gap-2 mt-3">
+    <button class="btn btn-outline-secondary" name="action" value="enregistrer">Enregistrer et finir plus tard</button>
+    <button class="btn btn-primary ms-auto" name="action" value="soumettre" onclick="return confirm('Transmettre vos réponses ? Vous ne pourrez plus les modifier.')">Transmettre</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+{% block pied %}Portail sécurisé opéré avec Egalyx Control.{% endblock %}

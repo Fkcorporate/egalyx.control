@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Relevé terrain{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+{% set d = r.donnees or {} %}
+<div class="container-fluid exc" style="max-width:1000px">
+  {% call pg.entete(r.titre or 'Relevé terrain', 'fa-mobile-screen', (r.lieu or '') ~ (' · ' if r.lieu else '') ~ 'saisi le ' ~ pg.date(r.saisi_le or r.recu_le, True) ~ (' par ' ~ ((auteur.prenom ~ ' ' ~ auteur.nom) if auteur and auteur.nom else (auteur.username if auteur else ''))), retour=url_for('terrain.liste')) %}{% endcall %}
+  <div class="cartes2">
+  {% call pg.carte('Inventaire de caisse' if r.type_releve == 'inventaire_caisse' else 'Constat') %}
+    {% if r.type_releve == 'inventaire_caisse' %}
+    <table class="tbl">{% for c in coupures %}{% if d.get('b' ~ c) %}<tr><td>{{ '{:,}'.format(c)|replace(',', ' ') }}</td><td class="num">{{ d.get('b' ~ c) }}</td></tr>{% endif %}{% endfor %}
+      <tr><td>Pièces</td><td class="num">{{ d.pieces or 0 }}</td></tr><tr><td><strong>Total compté</strong></td><td class="num"><strong>{{ '{:,.0f}'.format(d.total or 0)|replace(',', ' ') }}</strong></td></tr>
+      <tr><td>Solde théorique</td><td class="num">{{ d.theorique or '—' }}</td></tr>
+      <tr><td><strong>Écart</strong></td><td class="num">{% if d.ecart is not none %}<strong class="{{ 'text-danger' if d.ecart != 0 else 'text-success' }}">{{ '{:+,.0f}'.format(d.ecart)|replace(',', ' ') }}</strong>{% else %}—{% endif %}</td></tr></table>
+    {% else %}<p style="white-space:pre-line">{{ d.description or '—' }}</p><div class="aide">Gravité : {{ d.gravite or '—' }}</div>{% endif %}
+    {% if r.latitude is not none %}<div class="aide mt-2"><i class="fas fa-location-dot me-1"></i>{{ '%.4f'|format(r.latitude) }}, {{ '%.4f'|format(r.longitude) }}</div>{% endif %}
+  {% endcall %}
+  {% call pg.carte('Preuves') %}
+    {% for p in photos %}<a href="{{ url_for('terrain.photo', rid=r.id, pid=p.id) }}" target="_blank"><img src="{{ url_for('terrain.photo', rid=r.id, pid=p.id) }}" style="width:110px;height:110px;object-fit:cover;border-radius:10px;margin:0 6px 6px 0" alt="photo"></a>{% else %}<div class="aide">Aucune photo.</div>{% endfor %}
+    {% if d.signature %}<div class="mt-2"><div class="aide">Signature</div><img src="{{ d.signature }}" alt="signature" style="max-width:100%;height:90px;border:1px solid #E2E8F0;border-radius:8px"></div>{% endif %}
+  {% endcall %}
+  </div>
+  <form method="post" class="d-flex gap-2 justify-content-end mb-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if r.incident_id %}<span class="aide align-self-center">Incident créé{% if url_exists('detail_incident') %} : <a href="{{ url_for('detail_incident', id=r.incident_id) }}">ouvrir</a>{% endif %}</span>
+    {% else %}<button class="btn btn-outline-danger" name="action" value="incident"><i class="fas fa-triangle-exclamation me-1"></i>Créer un incident</button>{% endif %}
+    {% if r.statut != 'traite' %}<button class="btn btn-primary" name="action" value="traite">Marquer comme traité</button>{% endif %}
+  </form>
+</div>
+{% endblock %}

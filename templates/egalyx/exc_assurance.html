@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Assurance combinée{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1320px">
+  {% call pg.entete('Assurance combinée', 'fa-table-cells', 'Qui donne une assurance sur quoi : zones sans contrôle et efforts en double entre les trois lignes') %}
+    <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer pour le comité</button>
+  {% endcall %}
+  {% if not lignes %}
+    {% call pg.carte() %}{{ pg.vide("Aucun risque actif : la carte se construit à partir de la cartographie des risques.", 'fa-table-cells') }}{% endcall %}
+  {% else %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Familles de risques', lignes|length) }}
+    {{ pg.kpi("Trous d'assurance", trous|length, '#B91C1C' if trous else '#0D9488') }}
+    {{ pg.kpi('Chevauchements', chevauchements|length, '#B45309' if chevauchements else none) }}
+  </div>
+  {% call pg.carte("Carte de l'assurance combinée", aide='Calculée chaque fois à partir des dispositifs, contrôles, évaluations et missions') %}
+  <div class="table-responsive"><table class="tbl">
+    <tr><th>Famille de risques</th><th class="num">Risques</th><th class="num">Criticité max.</th>{% for c, l in acteurs %}<th style="text-align:center">{{ l }}</th>{% endfor %}<th>Diagnostic</th></tr>
+    {% for l in lignes %}
+    <tr><td><strong>{{ l.famille }}</strong></td><td class="num">{{ l.nb }}</td><td class="num">{{ l.criticite_max|int }}</td>
+      {% for c, _ in acteurs %}{% set n = l.niveaux[c] %}<td style="text-align:center">{% if n == 'fort' %}<span class="pastille p-ok">fort</span>{% elif n == 'partiel' %}<span class="pastille p-att">partiel</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>{% endfor %}
+      <td>{% if l.diagnostic == 'trou' %}<span class="pastille p-ko">trou d'assurance</span>{% elif l.diagnostic == 'chevauchement' %}<span class="pastille p-att">chevauchement</span>{% else %}<span class="pastille p-ok">équilibré</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="aide mt-2 mb-0"><strong>fort</strong> : au moins la moitié des risques de la famille couverts récemment (dispositifs vérifiés ou contrôles exécutés depuis 12 mois, évaluations depuis 12 mois, missions terminées depuis 24 mois) ; <strong>partiel</strong> : couverture plus ancienne ou incomplète.
+    <strong>Trou d'assurance</strong> : famille critique (12 ou plus) couverte par un acteur au plus. <strong>Chevauchement</strong> : famille peu critique (moins de 8) couverte fortement par trois acteurs ou plus.</p>
+  {% endcall %}
+  {% if trous or chevauchements %}
+  {% call pg.carte('Pistes pour le plan d’audit et le plan de contrôle') %}
+    <ul class="mb-0 small">
+    {% for l in trous %}<li><strong>{{ l.famille }}</strong> : risque critique peu couvert — à inscrire en priorité au plan d'audit ou au plan de contrôle permanent.</li>{% endfor %}
+    {% for l in chevauchements %}<li><strong>{{ l.famille }}</strong> : risque peu critique très contrôlé — une partie de l'effort peut être réallouée.</li>{% endfor %}
+    </ul>
+  {% endcall %}
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

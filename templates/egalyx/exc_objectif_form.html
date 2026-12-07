@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Objectif stratégique{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1100px">
+  {% call pg.entete('Modifier l’objectif' if o else 'Nouvel objectif stratégique', 'fa-bullseye', retour=url_for('objectifs.liste')) %}{% endcall %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% call pg.carte('Objectif') %}
+    <div class="row g-3">
+      <div class="col-md-8"><label class="form-label">Intitulé *</label><input name="intitule" class="form-control" required maxlength="300" value="{{ o.intitule if o else '' }}"></div>
+      <div class="col-md-4"><label class="form-label">Axe stratégique</label><input name="axe" class="form-control" value="{{ o.axe or '' if o else '' }}" placeholder="ex. Croissance"></div>
+      <div class="col-12"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="2">{{ o.description or '' if o else '' }}</textarea></div>
+      <div class="col-md-6"><label class="form-label">Indicateur de réussite</label><input name="indicateur" class="form-control" value="{{ o.indicateur or '' if o else '' }}" placeholder="ex. Encours PME +15 % au 31/12"></div>
+      <div class="col-md-2"><label class="form-label">Avancement %</label><input name="avancement" type="number" min="0" max="100" class="form-control" value="{{ o.avancement or 0 if o else 0 }}"></div>
+      <div class="col-md-2"><label class="form-label">Échéance</label><input name="echeance" type="date" class="form-control" value="{{ o.echeance.isoformat() if o and o.echeance else '' }}"></div>
+      <div class="col-md-2"><label class="form-label">Statut</label><select name="statut" class="form-select">{% for v, l in [('actif', 'En cours'), ('atteint', 'Atteint'), ('abandonne', 'Abandonné')] %}<option value="{{ v }}" {{ 'selected' if o and o.statut == v }}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-6"><label class="form-label">Responsable</label><select name="responsable_id" class="form-select"><option value="">—</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if o and o.responsable_id == u.id }}>{{ (u.prenom ~ ' ' ~ u.nom) if u.nom else u.username }}</option>{% endfor %}</select></div>
+    </div>
+    {% endcall %}
+    {% call pg.carte('Risques qui menacent cet objectif', aide='Cochez les risques de la cartographie') %}
+    {% set lies = (o.risques_ids if o else []) or [] %}
+    <div style="max-height:420px;overflow:auto">
+    {% for r in risques %}{% set s = score(r) %}
+      <label class="ligne-risque" style="cursor:pointer"><input type="checkbox" name="risques" value="{{ r.id }}" {{ 'checked' if r.id in lies }}>
+        <span class="pt" style="background:{{ couleur(s) }}"></span>{{ r.reference }} — {{ r.intitule }}<span class="ms-auto aide">{{ r.categorie or '' }}</span></label>
+    {% else %}{{ pg.vide('Aucun risque dans la cartographie.') }}{% endfor %}
+    </div>
+    {% endcall %}
+    <div class="text-end mb-4"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Enregistrer</button></div>
+  </form>
+</div>
+{% endblock %}

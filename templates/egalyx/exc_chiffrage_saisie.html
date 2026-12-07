@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Chiffrage des risques — saisie{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1320px">
+  {% call pg.entete('Saisir les fréquences et montants', 'fa-pen', 'Trois chiffres par risque, en ' ~ dev ~ ' ; laissez vide un risque que vous ne voulez pas chiffrer', retour=url_for('chiffrage.accueil')) %}{% endcall %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% call pg.carte('Appétence en montant', aide="Perte annuelle que la direction accepte de supporter") %}
+      <div class="d-flex align-items-center gap-2"><input name="appetence" class="form-control num-in" value="{{ '%.0f'|format(reglages.appetence) if reglages.appetence else '' }}" placeholder="ex. 250000000"><span>{{ dev }} par an</span></div>
+    {% endcall %}
+    {% call pg.carte('Risques', aide='Exemple : 0,2 = une fois tous les cinq ans') %}
+    {% if not risques %}{{ pg.vide("Aucun risque actif dans l'organisation.") }}{% else %}
+    <div class="table-responsive"><table class="tbl">
+      <tr><th>Risque</th><th class="num">Fois par an</th><th class="num">Coût habituel d'un événement</th><th class="num">Coût d'un événement grave (1 fois sur 20)</th></tr>
+      {% for r in risques %}{% set q = qs.get(r.id) %}
+      <tr><td><strong>{{ r.reference }}</strong> {{ r.intitule }}<div class="aide">{{ r.categorie or '' }}</div></td>
+        <td class="num"><input name="f_{{ r.id }}" class="form-control form-control-sm num-in ms-auto" inputmode="decimal" value="{{ ('%g'|format(q.frequence_an))|replace('.', ',') if q and q.frequence_an is not none else '' }}"></td>
+        <td class="num"><input name="m_{{ r.id }}" class="form-control form-control-sm num-in ms-auto" inputmode="decimal" value="{{ '%.0f'|format(q.montant_median) if q and q.montant_median is not none else '' }}"></td>
+        <td class="num"><input name="x_{{ r.id }}" class="form-control form-control-sm num-in ms-auto" inputmode="decimal" value="{{ '%.0f'|format(q.montant_extreme) if q and q.montant_extreme is not none else '' }}"></td></tr>
+      {% endfor %}
+    </table></div>{% endif %}
+    {% endcall %}
+    <div class="text-end mb-4"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Enregistrer et calculer</button></div>
+  </form>
+</div>
+{% endblock %}

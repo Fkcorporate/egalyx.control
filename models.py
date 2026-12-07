@@ -22163,3 +22163,124 @@ class ConfigurationFichier(db.Model):
     categorie = db.Column(db.String(100), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# ============================================================================ modules « excellence » (sur activation)
+class QuantificationRisque(db.Model):
+    """Chiffrage d'un risque (module « Chiffrage des risques ») : fréquence annuelle et montants d'un événement.
+    Table séparée : la fiche risque, ses cotations et la matrice ne changent pas."""
+    __tablename__ = 'quantifications_risque'
+    __table_args__ = (db.UniqueConstraint('client_id', 'risque_id', name='uq_quantification_client_risque'),)
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    risque_id = db.Column(db.Integer, db.ForeignKey('risques.id', ondelete='CASCADE'), nullable=False, index=True)
+    frequence_an = db.Column(db.Float)            # nombre moyen d'événements par an
+    montant_median = db.Column(db.Float)          # coût habituel d'un événement
+    montant_extreme = db.Column(db.Float)         # coût d'un événement grave (1 fois sur 20)
+    commentaire = db.Column(db.Text)
+    updated_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ObjectifStrategique(db.Model):
+    """Objectif du plan stratégique, relié aux risques qui le menacent (module « Objectifs stratégiques »)."""
+    __tablename__ = 'objectifs_strategiques'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    intitule = db.Column(db.String(300), nullable=False)
+    description = db.Column(db.Text)
+    axe = db.Column(db.String(150))
+    echeance = db.Column(db.Date)
+    avancement = db.Column(db.Integer, default=0)
+    indicateur = db.Column(db.String(300))
+    responsable_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    risques_ids = db.Column(db.JSON, default=list)
+    statut = db.Column(db.String(20), default='actif')          # actif, atteint, abandonne
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class RapportReglementaire(db.Model):
+    """Rapport réglementaire pré-rempli (UMOA, CIMA, COBAC…) : textes des sections, modifiables avant validation."""
+    __tablename__ = 'rapports_reglementaires'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    modele = db.Column(db.String(40), nullable=False)
+    exercice = db.Column(db.Integer, nullable=False)
+    sections = db.Column(db.JSON, default=dict)                   # {code: texte saisi ou validé}
+    statut = db.Column(db.String(20), default='brouillon')        # brouillon, valide
+    valide_par_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    valide_le = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class InvitationTiers(db.Model):
+    """Lien personnel envoyé à un tiers pour qu'il remplisse lui-même son questionnaire (module « Portail tiers »)."""
+    __tablename__ = 'invitations_tiers'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    tiers_id = db.Column(db.Integer, db.ForeignKey('tiers.id', ondelete='CASCADE'), nullable=False, index=True)
+    jeton = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    modele = db.Column(db.String(30), default='fournisseur')
+    statut = db.Column(db.String(20), default='envoyee')          # envoyee, en_cours, soumise, annulee
+    reponses = db.Column(db.JSON, default=dict)
+    score = db.Column(db.Float)
+    niveau = db.Column(db.String(20))
+    envoye_a = db.Column(db.String(200))
+    expire_le = db.Column(db.DateTime)
+    soumis_le = db.Column(db.DateTime)
+    revu_par_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    revu_le = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class PieceInvitationTiers(db.Model):
+    """Document déposé par un tiers sur le portail."""
+    __tablename__ = 'pieces_invitation_tiers'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    invitation_id = db.Column(db.Integer, db.ForeignKey('invitations_tiers.id', ondelete='CASCADE'), nullable=False, index=True)
+    question = db.Column(db.String(40))
+    nom_fichier = db.Column(db.String(255))
+    type_mime = db.Column(db.String(100))
+    taille = db.Column(db.Integer)
+    donnees = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class ReleveTerrain(db.Model):
+    """Relevé saisi sur le terrain, au besoin sans réseau, puis envoyé (module « Relevés terrain hors ligne »)."""
+    __tablename__ = 'releves_terrain'
+    __table_args__ = (db.UniqueConstraint('client_id', 'uuid_local', name='uq_releve_client_uuid'),)
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    uuid_local = db.Column(db.String(64), nullable=False)          # identifiant créé sur l'appareil : pas de doublon
+    type_releve = db.Column(db.String(30), default='constat')       # inventaire_caisse, constat, visite
+    titre = db.Column(db.String(300))
+    lieu = db.Column(db.String(200))
+    audit_id = db.Column(db.Integer, db.ForeignKey('audits.id'))
+    donnees = db.Column(db.JSON, default=dict)
+    latitude = db.Column(db.Float)
+    longitude = db.Column(db.Float)
+    saisi_le = db.Column(db.DateTime)
+    recu_le = db.Column(db.DateTime, default=datetime.utcnow)
+    auteur_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    statut = db.Column(db.String(20), default='recu')               # recu, traite
+    incident_id = db.Column(db.Integer, db.ForeignKey('incidents.id'))
+
+
+class PhotoReleveTerrain(db.Model):
+    """Photo jointe à un relevé terrain (réduite sur l'appareil avant envoi)."""
+    __tablename__ = 'photos_releve_terrain'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    releve_id = db.Column(db.Integer, db.ForeignKey('releves_terrain.id', ondelete='CASCADE'), nullable=False, index=True)
+    type_mime = db.Column(db.String(50))
+    donnees = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

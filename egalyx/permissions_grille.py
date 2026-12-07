@@ -56,6 +56,14 @@ LIBELLES = {
     'can_manage_budget': 'Gérer le contrôle budgétaire (programmes, imports de l’exécution, indicateurs)',
     'can_manage_api': 'Gérer les clés API', 'can_manage_webhooks': 'Gérer les webhooks', 'can_view_api_logs': 'Consulter les journaux API',
     'can_view_tickets': 'Voir les tickets de support', 'can_manage_tickets': 'Gérer les tickets de support',
+    'can_view_chiffrage': 'Voir le chiffrage des risques', 'can_manage_chiffrage': 'Saisir les fréquences et montants des risques',
+    'can_view_objectifs': 'Voir les objectifs stratégiques', 'can_manage_objectifs': 'Gérer les objectifs stratégiques',
+    'can_use_diagnostic': 'Lancer le diagnostic express',
+    'can_view_assurance_combinee': "Voir la carte de l'assurance combinée",
+    'can_view_rapports_regl': 'Voir les rapports réglementaires', 'can_manage_rapports_regl': 'Rédiger et valider les rapports réglementaires',
+    'can_use_releves_terrain': 'Saisir des relevés terrain', 'can_view_releves_terrain': 'Voir tous les relevés terrain',
+    'can_manage_portail_tiers': 'Envoyer des questionnaires aux tiers et revoir leurs réponses',
+    'can_manage_messagerie': 'Régler les notifications Teams / Slack',
 }
 
 TRANSVERSAL = [
@@ -71,9 +79,11 @@ ICONES = {'cartographie': 'fa-map', 'kri': 'fa-gauge-high', 'incidents': 'fa-tri
           'controle_n2': 'fa-user-check', 'qualite': 'fa-medal', 'audit': 'fa-magnifying-glass', 'analyse_donnees': 'fa-magnifying-glass-chart', 'programme_audit': 'fa-calendar-days',
           'plans_action': 'fa-list-check', 'recommandations': 'fa-clipboard-check', 'questionnaires': 'fa-square-poll-vertical',
           'veille': 'fa-scale-balanced', 'tiers': 'fa-handshake', 'alertes': 'fa-bullhorn', 'formation_conformite': 'fa-graduation-cap', 'controle_budgetaire': 'fa-landmark', 'ia': 'fa-robot', 'api': 'fa-plug',
-          'support': 'fa-ticket'}
+          'support': 'fa-ticket', 'chiffrage_risques': 'fa-coins', 'objectifs_strategiques': 'fa-bullseye',
+          'diagnostic_express': 'fa-wand-magic-sparkles', 'assurance_combinee': 'fa-table-cells', 'rapports_reglementaires': 'fa-file-signature',
+          'releves_terrain': 'fa-mobile-screen', 'portail_tiers': 'fa-door-open', 'messagerie_equipe': 'fa-comments'}
 # « gérer » donne « voir »
-IMPLIQUE = {'can_manage_budget': 'can_view_budget', 'can_manage_formation_conformite': 'can_view_formation_conformite', 'can_manage_carto_processus': 'can_view_carto_processus', 'can_manage_recommandations': 'can_view_recommandations', 'can_manage_controle_interne_n2': 'can_view_controle_interne_n2',
+IMPLIQUE = {'can_manage_budget': 'can_view_budget', 'can_manage_chiffrage': 'can_view_chiffrage', 'can_manage_objectifs': 'can_view_objectifs', 'can_manage_rapports_regl': 'can_view_rapports_regl', 'can_manage_formation_conformite': 'can_view_formation_conformite', 'can_manage_carto_processus': 'can_view_carto_processus', 'can_manage_recommandations': 'can_view_recommandations', 'can_manage_controle_interne_n2': 'can_view_controle_interne_n2',
             'can_manage_campaigns': 'can_view_campaigns', 'can_conduct_campaigns': 'can_view_campaigns',
             'can_manage_incidents': 'can_view_incidents', 'can_manage_bcp': 'can_view_bcp', 'can_test_bcp': 'can_view_bcp',
             'can_manage_quality': 'can_view_quality', 'can_manage_quality_plans': 'can_view_quality',

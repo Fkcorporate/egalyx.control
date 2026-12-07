@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Objectifs stratégiques{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1320px">
+  {% call pg.entete('Objectifs stratégiques et risques', 'fa-bullseye', 'Ce qui menace le plan de la direction générale') %}
+    {% if gerer %}<a class="btn btn-sm btn-primary" href="{{ url_for('objectifs.formulaire') }}"><i class="fas fa-plus me-1"></i>Nouvel objectif</a>{% endif %}
+  {% endcall %}
+  {% if not cartes %}
+    {% call pg.carte() %}{{ pg.vide("Aucun objectif. Ajoutez les objectifs du plan stratégique, puis reliez-les aux risques de la cartographie qui peuvent les compromettre.", 'fa-bullseye') }}{% endcall %}
+  {% else %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Objectifs suivis', cartes|length) }}
+    {{ pg.kpi('Fortement exposés', exposes, '#B91C1C' if exposes else '#0D9488') }}
+    {{ pg.kpi('Sans risque relié', cartes|selectattr('niveau', 'equalto', 'non évaluée')|list|length) }}
+  </div>
+  <div class="cartes2">
+  {% for c in cartes %}{% set o = c.o %}
+    {% call pg.carte(o.intitule, lien=url_for('objectifs.formulaire', oid=o.id) if gerer else none, libelle_lien='Modifier') %}
+      <div class="aide mb-2">{% if o.axe %}{{ o.axe }} · {% endif %}{% if o.echeance %}échéance {{ pg.date(o.echeance) }} · {% endif %}{% if o.statut == 'atteint' %}<span class="pastille p-ok">atteint</span>{% endif %}
+        exposition <span class="pastille {{ {'forte': 'p-ko', 'moyenne': 'p-att', 'faible': 'p-ok'}.get(c.niveau, 'p-neutre') }}">{{ c.niveau }}</span></div>
+      <div class="mb-2">{{ pg.barre(o.avancement or 0) }}</div>
+      {% if o.indicateur %}<div class="small mb-2"><i class="fas fa-ruler me-1 text-secondary"></i>{{ o.indicateur }}</div>{% endif %}
+      <div class="text-uppercase aide mb-1" style="letter-spacing:.05em;font-size:.72rem">Risques qui menacent cet objectif</div>
+      {% for r in c.risques %}{% set s = score(r) %}
+        <div class="ligne-risque"><span class="pt" style="background:{{ couleur(s) }}"></span>{% if url_exists('detail_risque') %}<a href="{{ url_for('detail_risque', id=r.id) }}" class="text-decoration-none">{{ r.reference }} {{ r.intitule }}</a>{% else %}{{ r.reference }} {{ r.intitule }}{% endif %}
+          <span class="ms-auto pastille" style="background:{{ couleur(s) }}22;color:{{ couleur(s) }}">{{ 'criticité %d'|format(s) if s is not none else 'non coté' }}</span></div>
+      {% else %}<div class="aide">Aucun risque relié.</div>{% endfor %}
+    {% endcall %}
+  {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
