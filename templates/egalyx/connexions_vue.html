@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Connexions des clients{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+{% set depuis = connexions_depuis %}
+<div class="container-fluid exc" style="max-width:1400px">
+  {% call pg.entete('Connexions des clients', 'fa-right-to-bracket', "Qui utilise Egalyx, qui décroche, et les tentatives de connexion refusées") %}
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('connexions.vue_generale', q=q or none, statut=filtre or none, format='csv') }}"><i class="fas fa-file-csv me-1"></i>Exporter</a>
+  {% endcall %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Clients actifs (contrat)', kpi.clients) }}
+    {{ pg.kpi('Utilisés ces 14 jours', kpi.actifs, '#0D9488') }}
+    {{ pg.kpi('À relancer (15 à 30 j)', kpi.relancer, '#B45309' if kpi.relancer else none) }}
+    {{ pg.kpi('Inactifs ou jamais connectés', kpi.inactifs, '#B91C1C' if kpi.inactifs else none) }}
+    {{ pg.kpi('Utilisateurs actifs sur 30 j', kpi.utilisateurs30) }}
+    {{ pg.kpi('Connexions refusées (24 h)', kpi.echecs24, '#B91C1C' if kpi.echecs24 >= 10 else none) }}
+  </div>
+  {% call pg.carte() %}
+  <form class="d-flex gap-2 flex-wrap mb-3" method="get">
+    <input name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:260px" placeholder="Rechercher un client">
+    <select name="statut" class="form-select form-select-sm" style="max-width:220px" onchange="this.form.submit()">
+      <option value="">Tous les statuts</option>{% for k, v in statuts.items() %}<option value="{{ k }}" {{ 'selected' if filtre == k }}>{{ v[0] }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm btn-primary">Filtrer</button>
+  </form>
+  {% if not lignes %}{{ pg.vide('Aucun client.') }}{% else %}
+  <div class="table-responsive"><table class="tbl">
+    <tr><th>Client</th><th>Statut</th><th class="num">Comptes</th><th class="num">Actifs 7 j</th><th class="num">Actifs 30 j</th><th>Dernière connexion</th><th>Dernière activité</th><th class="num">Refusées 7 j</th><th></th></tr>
+    {% for l in lignes %}{% set c = l.client %}
+    <tr {% if not l.client_actif %}style="opacity:.55"{% endif %}>
+      <td><strong>{{ c.nom }}</strong><div class="aide">{{ c.reference or '' }}{% if not l.client_actif %} · contrat désactivé{% endif %}</div></td>
+      <td><span class="pastille {{ statuts[l.statut][1] }}">{{ statuts[l.statut][0] }}</span></td>
+      <td class="num">{{ l.comptes }}</td>
+      <td class="num">{{ l.actifs7 }}</td>
+      <td class="num">{{ l.actifs30 }} <span class="aide">({{ l.taux30 }} %)</span></td>
+      <td>{% if l.derniere %}{{ pg.date(l.derniere, True) }}<div class="aide">{{ depuis(l.derniere, maintenant) }}{% if l.qui %} · {{ (l.qui.prenom ~ ' ' ~ l.qui.nom) if l.qui.nom else l.qui.username }}{% endif %}</div>{% else %}<span class="text-secondary">jamais</span>{% endif %}</td>
+      <td>{% if l.activite %}{{ depuis(l.activite, maintenant) }}{% else %}—{% endif %}</td>
+      <td class="num">{% if l.echecs7 %}<span class="pastille {{ 'p-ko' if l.echecs7 >= 10 else 'p-att' }}">{{ l.echecs7 }}</span>{% else %}0{% endif %}</td>
+      <td class="num"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('connexions.client', client_id=c.id) }}">Détail</a></td>
+    </tr>{% endfor %}
+  </table></div>
+  <p class="aide mt-2 mb-0"><strong>Actif</strong> : activité dans les 14 derniers jours ; <strong>à relancer</strong> : 15 à 30 jours ; <strong>inactif</strong> : plus de 30 jours.
+    L’activité compte aussi les utilisateurs restés connectés sans se reconnecter. Les super admins ne sont pas comptés.</p>
+  {% endif %}
+  {% endcall %}
+</div>
+{% endblock %}

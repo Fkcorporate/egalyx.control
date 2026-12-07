@@ -110,6 +110,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     options_client.enregistrer(app)                 # options réservées au super admin (pont budget → audit, vocabulaire « Inspection »…)
     from egalyx import excellence
     excellence.enregistrer(app)                     # modules « excellence » : sur activation du super admin, client par client
+    from egalyx import connexions
+    connexions.enregistrer(app)                     # suivi des connexions des clients (super admin)
     from egalyx import assistant_donnees
     assistant_donnees.enregistrer(app)              # assistant : tous les outils pour l'IA, couverture d'audit, indicateurs
     from egalyx import assistant_budget

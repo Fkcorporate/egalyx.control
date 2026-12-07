@@ -22284,3 +22284,29 @@ class PhotoReleveTerrain(db.Model):
     type_mime = db.Column(db.String(50))
     donnees = db.deferred(db.Column(db.LargeBinary, nullable=False))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+# ============================================================================ suivi des connexions (super admin)
+class ConnexionUtilisateur(db.Model):
+    """Une connexion (réussie ou refusée) à Egalyx : date, organisation, adresse IP, appareil, méthode.
+    Écrite dans une transaction séparée (n'interfère pas avec la page de connexion) ; conservée 13 mois."""
+    __tablename__ = 'connexions_utilisateurs'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), index=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id', ondelete='SET NULL'), index=True)
+    date = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    succes = db.Column(db.Boolean, default=True)
+    methode = db.Column(db.String(30))            # mot_de_passe, sso:<fournisseur>
+    motif = db.Column(db.String(30))              # échec : mot_de_passe, compte_desactive, inconnu
+    ip = db.Column(db.String(45))
+    appareil = db.Column(db.String(120))          # « Chrome · Windows », « Safari · iPhone (mobile) »
+
+
+class PresenceUtilisateur(db.Model):
+    """Dernière activité d'un utilisateur (mise à jour au plus toutes les 10 minutes) : un utilisateur resté connecté
+    plusieurs semaines (« se souvenir de moi ») apparaît actif même sans nouvelle connexion."""
+    __tablename__ = 'presences_utilisateurs'
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id', ondelete='SET NULL'), index=True)
+    derniere_activite = db.Column(db.DateTime, index=True)
+    derniere_ip = db.Column(db.String(45))

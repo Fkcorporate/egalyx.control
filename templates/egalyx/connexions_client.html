@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Connexions — {{ c.nom }}{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+{% set depuis = connexions_depuis %}
+<div class="container-fluid exc" style="max-width:1400px">
+  {% call pg.entete('Connexions — ' ~ c.nom, 'fa-right-to-bracket', 'Utilisateurs, historique et tentatives refusées sur ' ~ jours ~ ' jours', retour=url_for('connexions.vue_generale'), libelle_retour='Tous les clients') %}
+    <div class="btn-group btn-group-sm">{% for j in (7, 30, 90) %}<a class="btn btn-outline-primary {{ 'active' if j == jours }}" href="{{ url_for('connexions.client', client_id=c.id, jours=j) }}">{{ j }} j</a>{% endfor %}</div>
+  {% endcall %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Comptes actifs', kpi.comptes) }}
+    {{ pg.kpi('Actifs 7 j', kpi.actifs7, '#0D9488') }}
+    {{ pg.kpi('Actifs 30 j', kpi.actifs30) }}
+    {{ pg.kpi('Jamais connectés', kpi.jamais, '#B45309' if kpi.jamais else none) }}
+    {{ pg.kpi('Connexions', kpi.connexions) }}
+    {{ pg.kpi('Refusées', kpi.echecs, '#B91C1C' if kpi.echecs >= 10 else none) }}
+  </div>
+  {% call pg.carte('Connexions par jour', aide='Jours ouvrés en bleu foncé, week-end en bleu clair') %}{{ svg }}{% endcall %}
+  {% call pg.carte('Utilisateurs') %}
+  <div class="table-responsive"><table class="tbl">
+    <tr><th>Utilisateur</th><th>Rôle</th><th>Dernière connexion</th><th>Dernière activité</th><th class="num">Connexions ({{ jours }} j)</th><th>Double auth.</th><th>Dernier appareil</th></tr>
+    {% for l in lignes %}{% set u = l.u %}
+    <tr {% if not u.is_active %}style="opacity:.55"{% endif %}>
+      <td><strong>{{ (u.prenom ~ ' ' ~ u.nom) if u.nom else u.username }}</strong><div class="aide">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}{% if not u.is_active %} · compte désactivé{% endif %}</div></td>
+      <td>{{ 'Administrateur' if u.role == 'admin' or u.is_client_admin else (u.role or 'utilisateur')|replace('_', ' ')|capitalize }}</td>
+      <td>{% if l.derniere %}{{ pg.date(l.derniere, True) }}<div class="aide">{{ depuis(l.derniere, maintenant) }}</div>{% else %}<span class="pastille p-neutre">jamais</span>{% endif %}</td>
+      <td>{% if l.activite %}<span class="pastille {{ statuts[l.statut][1] }}">{{ depuis(l.activite, maintenant) }}</span>{% else %}—{% endif %}</td>
+      <td class="num">{{ l.nb }}</td>
+      <td>{% if u.totp_actif %}<span class="pastille p-ok">activée</span>{% else %}<span class="pastille p-att">non</span>{% endif %}</td>
+      <td class="aide">{% if l.cnx %}{{ l.cnx.appareil or '—' }}<br>{{ l.cnx.ip or '' }}{% else %}—{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="7">{{ pg.vide('Aucun utilisateur.') }}</td></tr>{% endfor %}
+  </table></div>
+  {% endcall %}
+  <div class="grille2">
+  {% call pg.carte('Historique', aide='300 dernières connexions de la période') %}
+    {% if not histo %}{{ pg.vide('Aucune connexion enregistrée sur la période. Le suivi détaillé commence à la mise en service de cette page ; les dernières connexions antérieures restent affichées ci-dessus.') }}{% else %}
+    <div class="table-responsive" style="max-height:520px;overflow:auto"><table class="tbl">
+      <tr><th>Date</th><th>Utilisateur</th><th>Résultat</th><th>Méthode</th><th>Adresse IP</th><th>Appareil</th></tr>
+      {% for x in histo %}{% set u = noms.get(x.user_id) %}
+      <tr><td>{{ pg.date(x.date, True) }}</td><td>{{ (u.username if u else ('compte inconnu' if not x.user_id else '—')) }}</td>
+        <td>{% if x.succes %}<span class="pastille p-ok">réussie</span>{% else %}<span class="pastille p-ko">refusée</span><div class="aide">{{ {'mot_de_passe': 'mot de passe erroné', 'compte_desactive': 'compte désactivé', 'inconnu': 'identifiant inconnu'}.get(x.motif, '') }}</div>{% endif %}</td>
+        <td>{{ 'SSO ' ~ x.methode[4:]|capitalize if (x.methode or '').startswith('sso:') else 'Mot de passe' }}</td><td>{{ x.ip or '—' }}</td><td class="aide">{{ x.appareil or '—' }}</td></tr>
+      {% endfor %}
+    </table></div>{% endif %}
+  {% endcall %}
+  {% call pg.carte('Connexions refusées par adresse IP', aide='Beaucoup d’échecs depuis une même adresse : tentative possible de deviner un mot de passe') %}
+    {% if not ips %}<div class="aide">Aucune connexion refusée sur la période.</div>{% else %}
+    <table class="tbl"><tr><th>Adresse IP</th><th class="num">Refus</th><th class="num">Comptes visés</th><th>Dernier</th></tr>
+    {% for e in ips %}<tr><td>{{ e.ip }}</td><td class="num"><span class="pastille {{ 'p-ko' if e.nb >= 10 else 'p-att' }}">{{ e.nb }}</span></td><td class="num">{{ e.comptes|length }}</td><td>{{ depuis(e.derniere, maintenant) }}</td></tr>{% endfor %}
+    </table>{% endif %}
+  {% endcall %}
+  </div>
+</div>
+{% endblock %}
