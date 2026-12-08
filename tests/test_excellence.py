@@ -154,16 +154,61 @@ def test_pages_rapports(app):
 
 def test_pages_diagnostic(app):
     from egalyx.excellence import diagnostic
-    h = rendre(app, 'egalyx/exc_diagnostic.html', questions=diagnostic.QUESTIONS, rep={}, historique=[], manquantes=['especes'])
-    assert h.count('type="radio"') > 40 and 'Encaissez-vous' in h
-    rep = {q: o[0][0] for q, _, o in diagnostic.QUESTIONS}
+    h = rendre(app, 'egalyx/exc_diagnostic.html', sections=diagnostic.sections(), questions=diagnostic.QUESTIONS,
+               rep={'pays': 'ci'}, historique=[{'le': '2025-12-01T09:00', 'cartographie_id': 3, 'nb_risques': 14}],
+               manquantes=['especes'], brouillon={'le': '2026-12-06T18:30', 'reponses': {'pays': 'ci'}})
+    assert h.count('type="radio"') > 70 and 'Encaissez-vous' in h and 'Où êtes-vous' in h and 'brouillon du 2026-12-06' in h
+    assert 'Enregistrer et finir plus tard' in h and 'formnovalidate' in h and 'Informatique et données' in h
+    assert 'Les espèces sont la première cible' in h, 'aide affichée'
+    rep = {q[0]: q[3][-1][0] for q in diagnostic.QUESTIONS}
+    rep['pays'] = 'ci'
     prop = diagnostic.proposer(rep)
     h = rendre(app, 'egalyx/exc_diagnostic_apercu.html', rep=rep, prop=prop, actions=diagnostic.actions_prioritaires(prop),
                questions=diagnostic.QUESTIONS)
-    assert 'Créer ma cartographie' in h and 'name="secteur"' in h
+    assert 'Créer ma cartographie' in h and 'name="secteur"' in h and 'Responsable proposé' in h and '2013-450' in h
+    risques = [N(id=i + 1, reference=f'R-{i + 1:03d}', intitule=o['intitule']) for i, o in enumerate(prop)]
+    lignes = [{'o': o, 'risque': risques[i], 'responsable_id': 7 if i == 0 else None} for i, o in enumerate(prop)]
+    comp = diagnostic.comparer(prop, diagnostic.proposer(dict(rep, validation='deux', contre_appel='oui', impayes='rarement')))
+    comp.update(plans=5, plans_termines=3, le='2025-12-01T09:00')
     h = rendre(app, 'egalyx/exc_diagnostic_synthese.html', carto=N(nom='Diagnostic express du 07/12/2026'), prop=prop,
-               actions=diagnostic.actions_prioritaires(prop), risques=[1, 2, 3], nb_plans=5, date='2026-12-07T10:00')
-    assert 'Vos risques prioritaires' in h
+               lignes=lignes, actions=diagnostic.actions_prioritaires(prop), risques=risques, nb_plans=5, plans_termines=1,
+               utilisateurs=[N(id=7, username='awa.kone'), N(id=8, username='jean')], comp=comp, date='2026-12-07T10:00',
+               pays="Côte d'Ivoire")
+    assert 'Vos risques prioritaires' in h and 'Vos progrès depuis le diagnostic du 2025-12-01' in h and '3 / 5' in h
+    assert '<option value="7" selected>awa.kone</option>' in h and 'Qui s’occupe de quoi' in h and "n’est plus signalé" in h
+
+
+def test_pages_diagnostic_gratuit(app):
+    from datetime import datetime as dt
+    from egalyx.excellence import diagnostic, diagnostic_public
+    for b in (diagnostic_public.bp_public, diagnostic_public.bp_admin):
+        if b.name not in app.blueprints:
+            app.register_blueprint(b)
+    h = rendre(app, 'egalyx/exc_diagnostic_public.html', sections=diagnostic.sections(), questions=diagnostic.QUESTIONS,
+               manquantes=[], rep={}, contact={})
+    assert 'Diagnostic gratuit de vos risques' in h and 'name="site_web"' in h and 'name="accord"' in h and 'csrf_token' in h
+    assert 'Pilotage avancé' not in h, 'page publique : pas de menu de l’application'
+    rep = {q[0]: q[3][-1][0] for q in diagnostic.QUESTIONS}
+    prop = diagnostic.proposer(rep)
+    h = rendre(app, 'egalyx/exc_diagnostic_public_resultat.html', prop=prop, actions=diagnostic.actions_prioritaires(prop),
+               nom='Awa Koné', pays="Côte d'Ivoire")
+    assert 'Awa Koné, voici votre diagnostic' in h and 'Demander une démonstration' in h and 'noindex' in h
+    d = N(id=4, reference='DIAG-20261207-A1B2C3', nom_complet='Awa Koné', societe='Koné Distribution', email='awa@kone.ci',
+          telephone='+225 07', created_at=dt(2026, 12, 7, 10, 5), traite=False, traite_le=None, notes=None, ip_address='41.1.1.1',
+          message='résumé')
+    lignes = [{'d': d, 'secteur': 'Banque', 'pays': "Côte d'Ivoire", 'effectif': '10 à 49', 'prioritaires': 9, 'premier': prop[0]['intitule']}]
+    h = rendre(app, 'egalyx/exc_diagnostic_gratuit_admin.html', reglages={'actif': True, 'destinataire': ''}, lignes=lignes,
+               kpi={'total': 1, 'semaine': 1, 'a_traiter': 1}, filtre='', lien='https://egalyx.com/diagnostic-gratuit/')
+    assert 'Ouverte' in h and 'Koné Distribution' in h and 'checked' in h
+    reponses = [(q[1], q[2], 'Oui') for q in diagnostic.QUESTIONS]
+    h = rendre(app, 'egalyx/exc_diagnostic_gratuit_detail.html', d=d, prop=prop, actions=diagnostic.actions_prioritaires(prop),
+               reponses=reponses, resume='résumé')
+    assert 'Notes de suivi' in h and 'mailto:awa@kone.ci' in h and h.count('<tr>') >= 27
+
+
+def test_migration_0025():
+    src = open(os.path.join(RACINE, 'migrations', 'versions', '20261207_0025_parametres_site.py'), encoding='utf-8').read()
+    assert "down_revision = 'egalyx_0024_connexions'" in src and "'parametres_site' not in" in src and 'alter_table' not in src
 
 
 def test_pages_messagerie_portail_terrain(app):

@@ -1,31 +1,70 @@
 {% extends "base.html" %}
 {% import "_macros/page.html" as pg %}
 {% block title %}Diagnostic express — synthèse{% endblock %}
-{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}
+<style>.exc select.form-select-sm{min-width:12rem}.exc .evol{font-weight:600}.exc .evol.bas{color:#15803D}.exc .evol.haut{color:#B91C1C}
+@media print{.exc .no-print{display:none!important}}</style>{% endblock %}
 {% block content %}
-<div class="container-fluid exc" style="max-width:1000px">
-  {% call pg.entete('Synthèse pour le dirigeant', 'fa-clipboard-check', carto.nom, retour=url_for('diagnostic.questionnaire'), libelle_retour='Diagnostic') %}
+<div class="container-fluid exc" style="max-width:1100px">
+  {% call pg.entete('Synthèse pour le dirigeant', 'fa-clipboard-check', carto.nom ~ (' — ' ~ pays if pays else ''), retour=url_for('diagnostic.questionnaire'), libelle_retour='Diagnostic') %}
     <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
   {% endcall %}
   <div class="pg-kpis">
     {{ pg.kpi('Risques identifiés', risques|length) }}
-    {{ pg.kpi('Contrôles proposés', 'à adapter') }}
-    {{ pg.kpi("Actions au plan d'action", nb_plans) }}
+    {{ pg.kpi('Risques prioritaires', prop|selectattr('score', 'ge', 12)|list|length, '#B91C1C') }}
+    {{ pg.kpi("Actions du plan", nb_plans) }}
+    {{ pg.kpi('Actions terminées', plans_termines ~ ' / ' ~ nb_plans, '#15803D') }}
   </div>
   <div class="cartes2">
     {% call pg.carte('Vos risques prioritaires') %}
       <ol class="mb-0">{% for o in prop[:5] %}<li class="mb-1">{{ o.intitule }} <span class="pastille {{ 'p-ko' if o.score >= 15 else ('p-att' if o.score >= 8 else 'p-ok') }}">{{ o.score }}</span></li>{% endfor %}</ol>
     {% endcall %}
     {% call pg.carte('Les actions de ce trimestre') %}
-      <ol class="mb-0">{% for a in actions %}<li class="mb-1">{{ a.action }}</li>{% endfor %}</ol>
+      <ol class="mb-0">{% for a in actions %}<li class="mb-1">{{ a.action }}<div class="aide">{{ a.responsable }}</div></li>{% endfor %}</ol>
     {% endcall %}
   </div>
+
+  {% if comp %}
+  {% call pg.carte('Vos progrès depuis le diagnostic du ' ~ comp.le[:10], aide='Comparaison avec le diagnostic précédent') %}
+    <div class="pg-kpis">
+      {{ pg.kpi('Cotation moyenne', comp.moyenne_avant ~ ' → ' ~ comp.moyenne_apres, '#15803D' if comp.moyenne_apres <= comp.moyenne_avant else '#B91C1C') }}
+      {{ pg.kpi('Risques prioritaires', comp.prioritaires_avant ~ ' → ' ~ comp.prioritaires_apres) }}
+      {{ pg.kpi('Actions précédentes terminées', comp.plans_termines ~ ' / ' ~ comp.plans) }}
+    </div>
+    <div class="grille2">
+      <div><div class="fw-semibold mb-1">En amélioration</div>
+        {% if comp.baisses or comp.disparus %}<ul class="small mb-0">
+        {% for o, avant in comp.baisses %}<li>{{ o.intitule }} : <span class="evol bas">{{ avant }} → {{ o.score }}</span></li>{% endfor %}
+        {% for o in comp.disparus %}<li>{{ o.intitule }} : <span class="evol bas">n’est plus signalé</span></li>{% endfor %}</ul>
+        {% else %}<div class="aide">Aucune baisse de cotation.</div>{% endif %}</div>
+      <div><div class="fw-semibold mb-1">À surveiller</div>
+        {% if comp.hausses or comp.nouveaux %}<ul class="small mb-0">
+        {% for o, avant in comp.hausses %}<li>{{ o.intitule }} : <span class="evol haut">{{ avant }} → {{ o.score }}</span></li>{% endfor %}
+        {% for o in comp.nouveaux %}<li>{{ o.intitule }} : <span class="evol haut">nouveau ({{ o.score }})</span></li>{% endfor %}</ul>
+        {% else %}<div class="aide">Aucun risque en hausse.</div>{% endif %}</div>
+    </div>
+  {% endcall %}
+  {% endif %}
+
+  {% call pg.carte('Qui s’occupe de quoi ?', aide='Désignez un responsable par risque : ses actions, contrôles et indicateurs lui sont attribués') %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <table class="tbl"><tr><th>Risque</th><th>Fonction proposée</th><th class="no-print">Responsable</th></tr>
+    {% for l in lignes if l.risque %}<tr><td>{{ l.o.intitule }}<div class="aide">{{ l.risque.reference }}</div></td><td class="aide">{{ l.o.responsable }}</td>
+      <td class="no-print"><select class="form-select form-select-sm" name="resp_{{ l.risque.id }}"><option value="">— à désigner —</option>
+        {% for u in utilisateurs %}<option value="{{ u.id }}" {{ 'selected' if l.responsable_id == u.id }}>{{ u.username }}</option>{% endfor %}</select></td></tr>
+    {% endfor %}</table>
+    {% if utilisateurs %}<div class="text-end mt-2 no-print"><button class="btn btn-sm btn-primary"><i class="fas fa-user-check me-1"></i>Enregistrer les responsables</button></div>
+    {% else %}<p class="aide mt-2 mb-0">Créez d’abord les comptes de vos collaborateurs pour pouvoir les désigner.</p>{% endif %}
+  </form>
+  {% endcall %}
+
   {% call pg.carte('Et maintenant ?') %}
     <ul class="small mb-0">
       <li>Ajustez les cotations et les contrôles dans la cartographie « {{ carto.nom }} ».</li>
-      <li>Désignez un responsable pour chaque action du plan d'action (préremplies à votre nom).</li>
+      <li>Désignez ci-dessus un responsable pour chaque risque.</li>
       <li>Saisissez chaque mois la valeur des indicateurs proposés.</li>
-      <li>Refaites le diagnostic dans un an pour mesurer les progrès.</li>
+      <li>Refaites le diagnostic dans un an : cette page montrera vos progrès.</li>
     </ul>
   {% endcall %}
 </div>

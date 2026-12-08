@@ -2,26 +2,50 @@
 {% import "_macros/page.html" as pg %}
 {% block title %}Diagnostic express{% endblock %}
 {% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}
-<style>.exc .q{padding:.9rem 0;border-top:1px solid var(--bs-border-color,#E2E8F0)}.exc .q:first-child{border-top:0}
-.exc .opt input{display:none}.exc .opt span{display:inline-block;border:1px solid #CBD5E1;border-radius:.6rem;padding:.4rem .8rem;margin:.2rem .3rem .2rem 0;cursor:pointer;font-size:.9rem}
-.exc .opt input:checked+span{border-color:#0066CC;background:#EFF6FF;color:#0066CC;font-weight:600}.exc .q.manque{background:#FEF2F2}</style>{% endblock %}
+<style>.exc .q{padding:.85rem 0;border-top:1px solid var(--bs-border-color,#E2E8F0)}.exc .q:first-of-type{border-top:0}
+.exc .opt input{position:absolute;opacity:0;width:0;height:0}.exc .opt span{display:inline-block;border:1px solid #CBD5E1;border-radius:.6rem;padding:.4rem .8rem;margin:.2rem .3rem .2rem 0;cursor:pointer;font-size:.9rem}
+.exc .opt input:checked+span{border-color:#0066CC;background:#EFF6FF;color:#0066CC;font-weight:600}.exc .opt input:focus-visible+span{outline:2px solid #0066CC}
+.exc .q.manque{background:#FEF2F2;border-radius:.5rem;padding-left:.6rem}
+.exc .progression{position:sticky;top:0;z-index:5;background:var(--bs-body-bg,#fff);padding:.6rem 0 .5rem}
+.exc .progression .barre{height:6px;background:#E2E8F0;border-radius:3px;overflow:hidden}.exc .progression .barre i{display:block;height:100%;background:#0066CC;width:0;transition:width .2s}
+.exc h3.sec{font-size:1rem;font-weight:700;margin:0 0 .2rem;color:#0F172A}</style>{% endblock %}
 {% block content %}
 <div class="container-fluid exc" style="max-width:960px">
-  {% call pg.entete('Diagnostic express', 'fa-wand-magic-sparkles', '16 questions, une dizaine de minutes : l’outil prépare votre cartographie, vos contrôles, votre plan d’action et vos indicateurs') %}{% endcall %}
-  <form method="post">
+  {% call pg.entete('Diagnostic express', 'fa-wand-magic-sparkles', questions|length ~ ' questions simples, environ 10 minutes : l’outil prépare votre cartographie, vos contrôles, votre plan d’action et vos indicateurs') %}{% endcall %}
+  {% if brouillon and rep %}
+  <div class="alert alert-info d-flex justify-content-between align-items-center py-2">
+    <span><i class="fas fa-floppy-disk me-1"></i>Vous reprenez votre brouillon du {{ brouillon.le|replace('T', ' à ') }}.</span>
+    <a class="small" href="{{ url_for('diagnostic.questionnaire', effacer='brouillon') }}">Repartir de zéro</a></div>
+  {% endif %}
+  <form method="post" id="diag">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="progression"><div class="d-flex justify-content-between small mb-1"><span id="prog-txt">0 / {{ questions|length }} réponses</span>
+      <span class="text-muted">Vous pouvez enregistrer et reprendre plus tard</span></div><div class="barre"><i id="prog"></i></div></div>
+    {% set n = namespace(i=0) %}
+    {% for titre, qs in sections %}
     {% call pg.carte() %}
-    {% for code, texte, options in questions %}
-      <div class="q {{ 'manque' if code in manquantes }}"><div class="fw-semibold mb-1">{{ loop.index }}. {{ texte }}</div>
-        {% for v, l in options %}<label class="opt"><input type="radio" name="{{ code }}" value="{{ v }}" {{ 'checked' if rep.get(code) == v }} required><span>{{ l }}</span></label>{% endfor %}</div>
-    {% endfor %}
+      <h3 class="sec">{{ titre }}</h3>
+      {% for q in qs %}{% set n.i = n.i + 1 %}
+      <div class="q {{ 'manque' if q[0] in manquantes }}"><div class="fw-semibold">{{ n.i }}. {{ q[2] }}</div>
+        <div class="aide mb-1">{{ q[4] }}</div>
+        {% for v, l in q[3] %}<label class="opt"><input type="radio" name="{{ q[0] }}" value="{{ v }}" {{ 'checked' if rep.get(q[0]) == v }} required><span>{{ l }}</span></label>{% endfor %}</div>
+      {% endfor %}
     {% endcall %}
-    <div class="text-end mb-4"><button class="btn btn-primary"><i class="fas fa-eye me-1"></i>Voir la proposition</button></div>
+    {% endfor %}
+    <div class="d-flex gap-2 justify-content-end mb-4">
+      <button class="btn btn-outline-secondary" name="etape" value="brouillon" formnovalidate><i class="fas fa-floppy-disk me-1"></i>Enregistrer et finir plus tard</button>
+      <button class="btn btn-primary"><i class="fas fa-eye me-1"></i>Voir la proposition</button>
+    </div>
   </form>
   {% if historique %}
-  {% call pg.carte('Diagnostics déjà réalisés') %}
-  <ul class="small mb-0">{% for h in historique|reverse %}<li>{{ h.le|replace('T', ' à ') }} — {{ h.nb_risques }} risques — <a href="{{ url_for('diagnostic.synthese', carto_id=h.cartographie_id) }}">voir la synthèse</a></li>{% endfor %}</ul>
+  {% call pg.carte('Diagnostics déjà réalisés', aide='Refaites le diagnostic chaque année : la synthèse montre vos progrès par rapport au précédent') %}
+  <ul class="small mb-2">{% for h in historique|reverse %}<li>{{ h.le|replace('T', ' à ') }} — {{ h.nb_risques }} risques — <a href="{{ url_for('diagnostic.synthese', carto_id=h.cartographie_id) }}">voir la synthèse</a></li>{% endfor %}</ul>
+  {% if not rep %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('diagnostic.questionnaire', depuis=1, reprendre=0) }}"><i class="fas fa-rotate me-1"></i>Refaire le diagnostic à partir de mes dernières réponses</a>{% endif %}
   {% endcall %}
   {% endif %}
 </div>
+<script>(function(){var f=document.getElementById('diag'),tot={{ questions|length }};
+function maj(){var n=new Set();f.querySelectorAll('input[type=radio]:checked').forEach(function(e){n.add(e.name)});
+document.getElementById('prog').style.width=(100*n.size/tot)+'%';document.getElementById('prog-txt').textContent=n.size+' / '+tot+' réponses';}
+f.addEventListener('change',maj);maj();})();</script>
 {% endblock %}

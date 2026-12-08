@@ -167,9 +167,9 @@ def mentions_confiance():
 
 
 def enregistrer(app):
-    from egalyx.excellence import (assurance, chiffrage, diagnostic, messagerie, objectifs, portail_tiers, rapports,
-                                   terrain)
-    for mod in (chiffrage, objectifs, diagnostic, assurance, rapports, terrain, portail_tiers, messagerie):
+    from egalyx.excellence import (assurance, chiffrage, diagnostic, diagnostic_public, messagerie, objectifs, portail_tiers,
+                                   rapports, terrain)
+    for mod in (chiffrage, objectifs, diagnostic, diagnostic_public, assurance, rapports, terrain, portail_tiers, messagerie):
         mod.enregistrer(app)
     app.jinja_env.globals['excellence_visible'] = visible
     app.jinja_env.globals['mentions_confiance'] = mentions_confiance

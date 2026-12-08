@@ -22310,3 +22310,12 @@ class PresenceUtilisateur(db.Model):
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id', ondelete='SET NULL'), index=True)
     derniere_activite = db.Column(db.DateTime, index=True)
     derniere_ip = db.Column(db.String(45))
+
+
+# ============================================================================ réglages du site (super admin)
+class ParametreSite(db.Model):
+    """Réglage global du site, piloté par le super admin (ex. « diagnostic_gratuit » : activé, destinataire des alertes)."""
+    __tablename__ = 'parametres_site'
+    cle = db.Column(db.String(80), primary_key=True)
+    valeur = db.Column(db.JSON)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

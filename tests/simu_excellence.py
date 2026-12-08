@@ -33,13 +33,15 @@ app.add_url_rule('/', 'dashboard', lambda: '')
 app.add_url_rule('/login', 'login', lambda: '')
 from egalyx import modules_client as mc  # noqa: E402
 from egalyx import excellence as ex  # noqa: E402
-from egalyx.excellence import (assurance, chiffrage, diagnostic, messagerie, objectifs, portail_tiers, rapports,  # noqa: E402
-                               terrain)
+from egalyx.excellence import (assurance, chiffrage, diagnostic, diagnostic_public, messagerie, objectifs,  # noqa: E402
+                               portail_tiers, rapports, terrain)
 import egalyx.bibliotheque as biblio  # noqa: E402
 
 for mod in (chiffrage, objectifs, diagnostic, assurance, rapports, terrain, portail_tiers, messagerie):
     app.register_blueprint(mod.bp)
 app.register_blueprint(portail_tiers.bp_public)
+app.register_blueprint(diagnostic_public.bp_public)
+app.register_blueprint(diagnostic_public.bp_admin)
 app.register_blueprint(mc.bp)
 db = M.db
 RENDUS = []
@@ -50,7 +52,7 @@ def faux_rendu(gabarit, **ctx):
     return f'<rendu {gabarit}>'
 
 
-for mod in (chiffrage, objectifs, diagnostic, assurance, rapports, terrain, portail_tiers, messagerie):
+for mod in (chiffrage, objectifs, diagnostic, diagnostic_public, assurance, rapports, terrain, portail_tiers, messagerie):
     mod.render_template = faux_rendu
 terrain.Response = lambda corps, **k: types.SimpleNamespace(status_code=200, headers={}, corps=corps)
 
@@ -220,9 +222,13 @@ assert appel(admin2.id, f'/pilotage/rapports-reglementaires/{rr.id}', rapports.e
 ok('rapports : pré-remplissage chiffré, sections à compléter signalées, modification, validation verrouillée, export Word')
 
 # ---------------------------------------------------------------- diagnostic express
-rep = {'secteur': 'industrie_commerce', 'effectif': '10-49', 'especes': 'beaucoup', 'validation': 'une', 'contre_appel': 'non',
-       'clients_publics': 'oui', 'dependance': 'oui', 'marches_publics': 'oui', 'sauvegardes': 'non', 'donnees_perso': 'oui',
-       'personne_cle': 'oui', 'procedures': 'non', 'comptable': 'oui', 'physique': 'oui', 'stocks': 'oui', 'reputation': 'non'}
+rep = {'pays': 'ci', 'secteur': 'industrie_commerce', 'effectif': '10-49', 'chiffre_affaires': 'petit', 'especes': 'beaucoup',
+       'validation': 'une', 'contre_appel': 'non', 'devises': 'non', 'clients_publics': 'oui', 'impayes': 'souvent',
+       'dependance': 'oui', 'fournisseur_unique': 'oui', 'marches_publics': 'oui', 'stocks': 'oui', 'sauvegardes': 'non',
+       'securite_it': 'non', 'donnees_perso': 'oui', 'personne_cle': 'oui', 'procedures': 'non', 'physique': 'oui',
+       'vehicules': 'oui', 'reputation': 'non', 'comptable': 'oui', 'echeances': 'non', 'assurances': 'partiel',
+       'litiges': 'non', 'assujetti': 'non'}
+assert set(rep) == {q[0] for q in diagnostic.QUESTIONS}
 prop = diagnostic.proposer(rep)
 assert prop == diagnostic.proposer(rep) and prop[0]['score'] >= prop[-1]['score']
 intit = [p['intitule'] for p in prop]
@@ -246,7 +252,7 @@ disp = [d for d in M.DispositifMaitrise.query.filter_by(client_id=cl.id).all() i
 assert len(disp) >= len(rs)
 plans = [p for p in M.PlanAction.query.filter_by(client_id=cl.id).all() if (p.reference or '').startswith(f'PA-DX{nouvelle.id}-')]
 kris = [k for k in M.KRI.query.filter_by(client_id=cl.id).all() if k.risque_id in {r.id for r in rs}]
-assert len(plans) == 5 and 3 <= len(kris) <= 5
+assert len(plans) == 5 and 3 <= len(kris) <= 6
 refs = [r.reference for r in M.Risque.query.filter_by(client_id=cl.id).all()]
 assert len(refs) == len(set(refs)), 'références uniques'
 assert appel(admin.id, f'/risques/diagnostic-express/synthese/{nouvelle.id}', diagnostic.synthese, nouvelle.id)[0] == 200
@@ -265,6 +271,107 @@ pas = [p for p in M.PlanAction.query.filter_by(client_id=cl.id).all() if (p.refe
 assert len(pas) == 5 and all(p.responsable_id is None for p in pas)
 ok('diagnostic lancé par le super admin : actions sans responsable extérieur à l’organisation')
 ok(f'diagnostic express : {len(rs)} risques, {len(disp)} contrôles, 5 actions, {len(kris)} KRI dans une NOUVELLE cartographie ; existante intacte')
+
+# ---- V2 : pays, taille, chiffre d'affaires, nouveaux risques, responsables, KRI, brouillon, comparaison, compatibilité
+intit = {p['intitule']: p for p in prop}
+for i in ('Impayés et retards de paiement des clients', 'Dépendance à un fournisseur clé', 'Redressement fiscal ou social et pénalités',
+          'Sinistre non ou mal assuré', 'Accidents et mauvais usage des véhicules'):
+    assert i in intit, i
+assert 'Pertes de change' not in intit and 'Manquement aux obligations de lutte contre le blanchiment' not in intit
+assert '2013-450' in intit['Fuite de données personnelles']['referentiel'], 'texte ivoirien cité'
+assert 'RGPD' in next(p for p in diagnostic.proposer(dict(rep, pays='france')) if p['intitule'] == 'Fuite de données personnelles')['referentiel']
+lbc = next(p for p in diagnostic.proposer(dict(rep, assujetti='oui', pays='cemac')) if p['cle'] == ('pme', 'lbc'))
+assert 'CEMAC' in lbc['referentiel'] and lbc['responsable'] == 'Responsable conformité ou juridique'
+s_petit = intit['Impayés et retards de paiement des clients']['impact']
+s_grand = next(p for p in diagnostic.proposer(dict(rep, chiffre_affaires='grand')) if p['cle'] == ('pme', 'impayes'))['impact']
+assert s_petit == s_grand + 1, "petite structure : impact financier relevé"
+f_petit = next(p for p in prop if p['cle'] == ('transverse', 0))['probabilite']
+f_grand = next(p for p in diagnostic.proposer(dict(rep, effectif='250+')) if p['cle'] == ('transverse', 0))['probabilite']
+assert f_grand >= f_petit and len(diagnostic.proposer(dict(rep, effectif='250+'))) >= len(prop), 'grande structure : plus de risques du secteur'
+assert all(p['responsable'] and p['action'] for p in prop)
+assert any(p['kri'] and p['cle'][0] not in ('transverse', 'pme') for p in prop), 'KRI aussi pour les risques du secteur'
+ancien = {'secteur': 'transverse', 'effectif': '1-9', 'especes': 'un_peu', 'validation': 'deux', 'contre_appel': 'oui',
+          'sauvegardes': 'oui', 'procedures': 'oui', 'comptable': 'oui'}
+assert diagnostic.proposer(ancien), 'réponses de la première version toujours lisibles'
+assert all(p['intitule'] for p in diagnostic.proposer({})), 'aucune réponse : pas de plantage'
+assert all(len(q) == 5 and q[4] for q in diagnostic.QUESTIONS) and len(diagnostic.QUESTIONS) == 27
+# brouillon : réponses partielles enregistrées puis reprises
+assert appel(admin.id, '/risques/diagnostic-express/', diagnostic.questionnaire, method='POST',
+             data={'pays': 'ci', 'secteur': 'banque', 'etape': 'brouillon'})[0] == 302
+assert appel(admin.id, '/risques/diagnostic-express/', diagnostic.questionnaire)[0] == 200
+assert dernier_rendu()[1]['rep'] == {'pays': 'ci', 'secteur': 'banque'} and dernier_rendu()[1]['brouillon']
+_c = appel(admin2.id, '/risques/diagnostic-express/', diagnostic.questionnaire)[0]
+assert _c == 404 or (_c == 200 and dernier_rendu()[1]['rep'] == {}), 'brouillon cloisonné'
+assert appel(admin.id, '/risques/diagnostic-express/', diagnostic.questionnaire, method='POST', data=dict(rep, etape='creer'))[0] == 302
+assert appel(admin.id, '/risques/diagnostic-express/', diagnostic.questionnaire)[0] == 200 and not dernier_rendu()[1]['brouillon'], 'brouillon effacé après création'
+assert appel(admin.id, '/risques/diagnostic-express/?depuis=1&reprendre=0', diagnostic.questionnaire)[0] == 200 and dernier_rendu()[1]['rep'] == rep
+# responsables : désignés depuis la synthèse, appliqués aux actions, contrôles et KRI du risque ; utilisateur d'une autre organisation refusé
+c3 = max(M.Cartographie.query.filter_by(client_id=cl.id).all(), key=lambda c: c.id)
+rs3 = M.Risque.query.filter_by(cartographie_id=c3.id).all()
+cible = next(r for r in rs3 if r.intitule == 'Impayés et retards de paiement des clients')
+autre_r = rs3[0] if rs3[0] is not cible else rs3[1]
+assert appel(admin.id, f'/risques/diagnostic-express/synthese/{c3.id}', diagnostic.synthese, c3.id, method='POST',
+             data={f'resp_{cible.id}': str(lecteur.id), f'resp_{autre_r.id}': str(admin2.id)})[0] == 302
+assert cible.metadonnees['responsable_id'] == lecteur.id and cible.metadonnees['source'] == 'diagnostic_express'
+assert (autre_r.metadonnees or {}).get('responsable_id') is None, 'utilisateur d’une autre organisation refusé'
+assert all(d.responsable_id == lecteur.id for d in M.DispositifMaitrise.query.filter_by(risque_id=cible.id).all())
+assert all(k.responsable_mesure_id == lecteur.id for k in M.KRI.query.filter_by(risque_id=cible.id).all())
+assert M.KRI.query.filter_by(risque_id=cible.id).all(), 'KRI des impayés créé'
+# comparaison avec le diagnostic précédent : on termine une action, on améliore les réponses
+p_prec = [p for p in M.PlanAction.query.filter_by(client_id=cl.id).all() if (p.reference or '').startswith(f'PA-DX{c3.id}-')]
+p_prec[0].statut = 'termine'
+mieux = dict(rep, validation='deux', contre_appel='oui', sauvegardes='oui', securite_it='oui', impayes='rarement', echeances='oui')
+appel(admin.id, '/risques/diagnostic-express/', diagnostic.questionnaire, method='POST', data=dict(mieux, etape='creer'))
+c4 = max(M.Cartographie.query.filter_by(client_id=cl.id).all(), key=lambda c: c.id)
+assert appel(admin.id, f'/risques/diagnostic-express/synthese/{c4.id}', diagnostic.synthese, c4.id)[0] == 200
+comp = dernier_rendu()[1]['comp']
+assert comp and comp['moyenne_apres'] < comp['moyenne_avant'] and comp['plans_termines'] == 1 and comp['plans'] == 5
+assert any(o['intitule'] == 'Impayés et retards de paiement des clients' for o in comp['disparus'])
+assert any(o['cle'] == ('transverse', 1) for o, _ in comp['baisses'])
+assert appel(admin.id, f'/risques/diagnostic-express/synthese/{c3.id}', diagnostic.synthese, c3.id)[0] == 200
+assert dernier_rendu()[1]['lignes'] and any(l['responsable_id'] == lecteur.id for l in dernier_rendu()[1]['lignes'])
+ok('diagnostic V2 : pays et textes, taille et CA dans les cotations, 11 nouvelles questions, responsables, KRI, brouillon, comparaison')
+
+# ---- diagnostic gratuit du site (lead), piloté par le super admin
+pub = {'nom': 'Awa Koné', 'societe': 'Koné Distribution', 'email': 'awa@kone.ci', 'telephone': '+225 07 00 00 00', 'accord': '1'}
+assert not diagnostic_public.actif()
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire)[0] == 404, 'fermé par défaut'
+assert appel(admin.id, '/super-admin/diagnostic-gratuit/', diagnostic_public.tableau)[0] == 404, 'réservé au super admin'
+assert appel(sa_.id, '/super-admin/diagnostic-gratuit/', diagnostic_public.tableau, method='POST',
+             data={'actif': '1', 'destinataire': 'commercial@egalyx.com'})[0] == 302
+assert diagnostic_public.actif() and diagnostic_public.reglages()['destinataire'] == 'commercial@egalyx.com'
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire)[0] == 200
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire, method='POST', data=dict(rep, **dict(pub, accord='')))[0] == 200
+assert dernier_rendu()[0] == 'egalyx/exc_diagnostic_public.html' and dernier_rendu()[1]['contact']['email'] == 'awa@kone.ci'
+nb_notif = len(M.Notification.query.all())
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire, method='POST', data=dict(rep, site_web='x', **pub))[0] == 200
+assert not [d for d in M.DemandeContact.query.all() if d.reference.startswith('DIAG-')], 'robot : rien enregistré'
+ENVOIS = []
+import egalyx.courriel as courriel_mod  # noqa: E402
+courriel_mod.envoyer = lambda dest, sujet, texte, **k: ENVOIS.append((list(dest), sujet, texte)) or True
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire, method='POST', data=dict(rep, **pub))[0] == 200
+assert dernier_rendu()[0] == 'egalyx/exc_diagnostic_public_resultat.html' and dernier_rendu()[1]['prop']
+leads = [d for d in M.DemandeContact.query.all() if d.reference.startswith('DIAG-')]
+assert len(leads) == 1 and leads[0].email == 'awa@kone.ci' and diagnostic_public.reponses_de(leads[0]) == rep
+assert len(M.Notification.query.all()) == nb_notif + 1 and M.Notification.query.all()[-1].destinataire_id == sa_.id
+assert [e[0] for e in ENVOIS] == [['commercial@egalyx.com'], ['awa@kone.ci']] and 'VOS RISQUES PRIORITAIRES' in ENVOIS[1][2]
+assert not M.Cartographie.query.filter_by(client_id=None).all(), 'rien créé dans un espace client'
+for _ in range(4):
+    appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire, method='POST', data=dict(rep, **pub))
+assert appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire, method='POST', data=dict(rep, **pub))[0] == 429, 'limite par heure'
+assert appel(sa_.id, '/super-admin/diagnostic-gratuit/', diagnostic_public.tableau)[0] == 200
+ctx = dernier_rendu()[1]
+assert ctx['kpi']['total'] == 5 and ctx['lignes'][0]['prioritaires'] >= 1 and ctx['lignes'][0]['pays'] == "Côte d'Ivoire"
+code, r = appel(sa_.id, '/super-admin/diagnostic-gratuit/?format=csv', diagnostic_public.tableau)
+assert code == 200 and 'Koné Distribution' in r.get_data(as_text=True)
+assert appel(sa_.id, f'/super-admin/diagnostic-gratuit/{leads[0].id}', diagnostic_public.detail, leads[0].id, method='POST',
+             data={'traite': '1', 'notes': 'Rappelée, démo le 15'})[0] == 302
+assert leads[0].traite and leads[0].traite_par == sa_.id and leads[0].notes == 'Rappelée, démo le 15'
+assert appel(sa_.id, f'/super-admin/diagnostic-gratuit/{leads[0].id}', diagnostic_public.detail, leads[0].id)[0] == 200
+assert len(dernier_rendu()[1]['reponses']) == 27
+appel(sa_.id, '/super-admin/diagnostic-gratuit/', diagnostic_public.tableau, method='POST', data={'destinataire': ''})
+assert not diagnostic_public.actif() and appel(None, '/diagnostic-gratuit/', diagnostic_public.formulaire)[0] == 404
+ok('diagnostic gratuit : fermé par défaut, ouvert par le super admin, anti-robot, limite par IP, synthèse envoyée, super admin prévenu, suivi des demandes')
 
 # ---------------------------------------------------------------- messagerie Teams / Slack
 assert messagerie.url_autorisee('https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sig=x')

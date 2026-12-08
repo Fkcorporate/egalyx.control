@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Diagnostic gratuit (site){% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid exc" style="max-width:1300px">
+  {% call pg.entete('Diagnostic gratuit du site', 'fa-wand-magic-sparkles', 'Les visiteurs font le diagnostic, reçoivent leur synthèse par e-mail, et vous êtes prévenu') %}
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('diagnostic_gratuit_admin.tableau', statut=filtre or none, format='csv') }}"><i class="fas fa-file-csv me-1"></i>Exporter</a>
+  {% endcall %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Page publique', 'Ouverte' if reglages.actif else 'Fermée', '#15803D' if reglages.actif else '#64748B') }}
+    {{ pg.kpi('Diagnostics reçus', kpi.total) }}
+    {{ pg.kpi('Ces 7 derniers jours', kpi.semaine, '#0D9488') }}
+    {{ pg.kpi('À traiter', kpi.a_traiter, '#B45309' if kpi.a_traiter else none) }}
+  </div>
+  {% call pg.carte('Réglages', aide='Fermée par défaut : la page répond « introuvable » tant que vous ne l’ouvrez pas') %}
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="actif" name="actif" value="1" {{ 'checked' if reglages.actif }}>
+      <label class="form-check-label fw-semibold" for="actif">Ouvrir le diagnostic gratuit</label></div></div>
+    <div class="col-md-5"><label class="form-label small mb-0" for="destinataire">E-mail prévenu à chaque diagnostic</label>
+      <input class="form-control form-control-sm" id="destinataire" name="destinataire" value="{{ reglages.destinataire }}" placeholder="vide = e-mail des super admins"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary">Enregistrer</button></div>
+    <div class="col-12 aide">Adresse publique : <a href="{{ lien }}" target="_blank" rel="noopener">{{ lien }}</a>{% if reglages.actif %} — un bouton « Diagnostic gratuit de vos risques » apparaît aussi sur la page d’accueil.{% endif %}</div>
+  </form>
+  {% endcall %}
+  {% call pg.carte('Diagnostics reçus') %}
+  <div class="mb-2 small"><a href="{{ url_for('diagnostic_gratuit_admin.tableau') }}" class="{{ 'fw-bold' if not filtre }}">Tous</a> · <a href="{{ url_for('diagnostic_gratuit_admin.tableau', statut='a_traiter') }}" class="{{ 'fw-bold' if filtre == 'a_traiter' }}">À traiter</a></div>
+  {% if not lignes %}{{ pg.vide('Aucun diagnostic reçu pour le moment.') }}{% else %}
+  <div class="table-responsive"><table class="tbl">
+    <tr><th>Date</th><th>Contact</th><th>Organisation</th><th>Profil</th><th class="num">Prioritaires</th><th>Premier risque</th><th>Statut</th><th></th></tr>
+    {% for l in lignes %}{% set d = l.d %}<tr>
+      <td class="aide">{{ d.created_at.strftime('%d/%m/%Y %H:%M') if d.created_at }}</td>
+      <td>{{ d.nom_complet }}<div class="aide">{{ d.email }}{% if d.telephone %} · {{ d.telephone }}{% endif %}</div></td>
+      <td>{{ d.societe or '—' }}</td><td class="aide">{{ l.pays }}<br>{{ l.secteur }} · {{ l.effectif }}</td>
+      <td class="num">{{ l.prioritaires }}</td><td class="aide">{{ l.premier }}</td>
+      <td><span class="pastille {{ 'p-ok' if d.traite else 'p-att' }}">{{ 'Traité' if d.traite else 'À traiter' }}</span></td>
+      <td><a href="{{ url_for('diagnostic_gratuit_admin.detail', demande_id=d.id) }}">Ouvrir</a></td></tr>{% endfor %}
+  </table></div>{% endif %}
+  {% endcall %}
+</div>
+{% endblock %}

@@ -3,27 +3,29 @@
 {% block title %}Diagnostic express — proposition{% endblock %}
 {% block styles %}{{ pg.styles() }}{% include "egalyx/_exc_styles.html" %}{% endblock %}
 {% block content %}
-<div class="container-fluid exc" style="max-width:1100px">
+<div class="container-fluid exc" style="max-width:1150px">
   {% call pg.entete('Votre proposition', 'fa-wand-magic-sparkles', 'Rien n’est encore créé : vérifiez, puis confirmez') %}{% endcall %}
   <div class="pg-kpis">
     {{ pg.kpi('Risques proposés', prop|length) }}
     {{ pg.kpi('Risques prioritaires', prop|selectattr('score', 'ge', 12)|list|length, '#B91C1C') }}
     {{ pg.kpi('Actions proposées', actions|length) }}
+    {{ pg.kpi('Indicateurs proposés', [prop|selectattr('kri')|list|length, 6]|min) }}
   </div>
   {% call pg.carte('Risques et cotation de départ', aide='Impact × probabilité, de 1 à 25') %}
-  <table class="tbl"><tr><th>Risque</th><th>Pourquoi</th><th class="num">Cotation</th></tr>
-  {% for o in prop %}<tr><td>{{ o.intitule }}<div class="aide">{{ o.categorie }}</div></td><td class="aide">{{ o.raison }}</td>
+  <table class="tbl"><tr><th>Risque</th><th>Pourquoi</th><th>Responsable proposé</th><th class="num">Cotation</th></tr>
+  {% for o in prop %}<tr><td>{{ o.intitule }}<div class="aide">{{ o.categorie }}{% if o.referentiel and o.referentiel != 'Diagnostic express Egalyx' %} — {{ o.referentiel }}{% endif %}</div></td>
+    <td class="aide">{{ o.raison }}</td><td class="aide">{{ o.responsable }}</td>
     <td class="num"><span class="pastille {{ 'p-ko' if o.score >= 15 else ('p-att' if o.score >= 8 else 'p-ok') }}">{{ o.score }}</span></td></tr>{% endfor %}
   </table>{% endcall %}
   {% call pg.carte('Les actions à mener en premier') %}
-  <ol class="mb-0">{% for a in actions %}<li class="mb-1"><strong>{{ a.action }}</strong><div class="aide">{{ a.risque }}</div></li>{% endfor %}</ol>
+  <ol class="mb-0">{% for a in actions %}<li class="mb-1"><strong>{{ a.action }}</strong><div class="aide">{{ a.risque }} — {{ a.responsable }}</div></li>{% endfor %}</ol>
   {% endcall %}
   <form method="post" class="d-flex gap-2 justify-content-end mb-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% for k, v in rep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    <a href="{{ url_for('diagnostic.questionnaire') }}" class="btn btn-outline-secondary">Modifier mes réponses</a>
+    <button class="btn btn-outline-secondary" name="etape" value="brouillon">Enregistrer en brouillon</button>
     <button class="btn btn-primary" name="etape" value="creer"><i class="fas fa-check me-1"></i>Créer ma cartographie, mes contrôles, mon plan d’action et mes indicateurs</button>
   </form>
-  <p class="aide">Une nouvelle cartographie sera créée ; vos cartographies existantes ne sont pas modifiées.</p>
+  <p class="aide">Une nouvelle cartographie sera créée ; vos cartographies existantes ne sont pas modifiées. Pour changer une réponse, enregistrez en brouillon puis modifiez-la.</p>
 </div>
 {% endblock %}
