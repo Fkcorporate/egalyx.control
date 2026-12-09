@@ -410,7 +410,7 @@ Commencez avec deux ou trois clients et vos méthodes les plus utilisées. Const
         ("Les consultants peuvent-ils travailler hors connexion chez le client ?", "L'outil est une application web : une connexion est nécessaire, y compris par partage de connexion mobile."),
     ],
     modules=['audit', 'cartographie', 'controle_interne', 'recommandations', 'multi'],
-    liens=['externaliser-audit-interne-cosourcing', 'logiciel-audit-interne-ia', 'feuille-de-travail-audit-documenter'],
+    liens=['externaliser-audit-interne-cosourcing', 'logiciel-audit-interne', 'feuille-de-travail-audit-documenter'],
 ),
 dict(
     slug='logiciel-controle-interne-banque-umoa',

@@ -360,7 +360,7 @@ Le marché n'est pas le projet. Désignez un chef de projet interne, planifiez l
         ("Faut-il exiger une installation sur les serveurs de l'organisme ?", "Seulement si une règle interne ou nationale l'impose. Une application hébergée réduit les coûts d'infrastructure et de maintenance ; dans les deux cas, exigez la réversibilité des données."),
     ],
     modules=['audit', 'recommandations', 'cartographie', 'analyse', 'pilotage'],
-    liens=['cahier-des-charges-logiciel-grc', 'logiciel-audit-interne-ia', 'logiciel-grc-secteur-public-afrique', 'demo-logiciel-grc-questions-a-poser'],
+    liens=['cahier-des-charges-logiciel-grc', 'logiciel-audit-interne', 'logiciel-grc-secteur-public-afrique', 'demo-logiciel-grc-questions-a-poser'],
 ),
 dict(
     slug='logiciel-grc-cloud-ou-installation-locale',
@@ -493,7 +493,7 @@ Ce travail prend quelques semaines pour une organisation moyenne. Il est aussi l
         ("La migration fait-elle perdre l'historique ?", "Les cotations et actions passées peuvent être reprises ; l'ancien fichier reste archivé pour mémoire."),
     ],
     modules=['cartographie', 'controle_interne', 'incidents', 'plans', 'recommandations', 'pilotage'],
-    liens=['migrer-cartographie-risques-excel-logiciel', 'logiciel-grc-pme-eti-france', 'cartographie-risques-logiciel'],
+    liens=['migrer-cartographie-risques-excel-logiciel', 'logiciel-grc-pme-eti-france', 'logiciel-cartographie-des-risques'],
 ),
 dict(
     slug='deployer-logiciel-grc-30-jours',

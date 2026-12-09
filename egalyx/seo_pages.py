@@ -15,9 +15,9 @@ MAJ = '2026-11-26'
 PAGES = {}
 
 # ---------------------------------------------------------------------------------------------------------------
-PAGES['logiciel-audit-interne-ia'] = dict(
+PAGES['logiciel-audit-interne'] = dict(
     maj=MAJ,
-    titre="Logiciel d'audit interne avec IA | Egalyx",
+    titre="Logiciel d'audit interne | Egalyx",
     description="Logiciel d'audit interne complet : plan fondé sur les risques, missions, feuilles de travail, analyse de données, rapports et suivi des recommandations.",
     court="Logiciel d'audit interne",
     resume="Toute la fonction d'audit interne, du plan annuel au suivi des recommandations.",
@@ -101,7 +101,7 @@ par des règles explicites : elle est reproductible et vérifiable.</p>"""),
          "Oui. Un auditeur seul peut l'utiliser pour structurer ses missions ; les fonctions avancées (audit "
          "continu, connecteurs) s'ajoutent quand le besoin apparaît."),
     ],
-    liens=['audit-interne-automatise', 'plan-action-correctif-logiciel', 'cartographie-risques-logiciel', 'gouvernance-entreprise-logiciel'],
+    liens=['audit-interne-automatise', 'plan-action-correctif-logiciel', 'logiciel-cartographie-des-risques', 'gouvernance-entreprise-logiciel'],
     blog=['methodologie-audit-interne-normes-iso-2026', 'audit-interne-frequence-planification',
           'audit-interne-ia-automatisation', 'comment-choisir-logiciel-audit-2026'],
 )
@@ -193,7 +193,7 @@ charge supplémentaire pour l'équipe.</p>"""),
          "Les tests sont des règles explicites, sans IA, donc reproductibles. L'IA, si elle est activée, aide "
          "seulement à rédiger les constats et la synthèse."),
     ],
-    liens=['logiciel-audit-interne-ia', 'indicateurs-risques-kri', 'controle-interne-logiciel-pme', 'conformite-ohada-logiciel'],
+    liens=['logiciel-audit-interne', 'indicateurs-risques-kri', 'controle-interne-logiciel-pme', 'conformite-ohada-logiciel'],
     blog=['audit-interne-ia-automatisation', 'methodologie-audit-interne-normes-iso-2026', 'roi-logiciel-audit-interne'],
 )
 
@@ -226,7 +226,7 @@ concentrer sur ces risques-là.</p>"""),
 <li><strong>Décrire les processus</strong> : cartographie des processus et logigrammes interactifs, avec les
 acteurs et les points de contrôle.</li>
 <li><strong>Identifier les risques</strong> de chaque processus et les évaluer (probabilité, impact) dans la
-<a href="/cartographie-risques-logiciel">cartographie des risques</a>.</li>
+<a href="/logiciel-cartographie-des-risques">cartographie des risques</a>.</li>
 <li><strong>Définir les contrôles clés</strong> : qui contrôle quoi, à quelle fréquence, avec quelle preuve. Une
 bibliothèque de contrôles types sert de point de départ.</li>
 <li><strong>Tester les contrôles</strong> par campagnes : autoévaluation par les opérationnels (premier niveau),
@@ -266,15 +266,15 @@ présenter, et une aide intégrée à chaque écran.</p>
         ("Le logiciel suit-il le référentiel COSO ?",
          "Oui, la démarche (risques, activités de contrôle, pilotage) s'inscrit dans les composantes du COSO 2013."),
     ],
-    liens=['cartographie-risques-logiciel', 'plan-action-correctif-logiciel', 'audit-interne-automatise', 'gestion-risques-entreprise-ia'],
+    liens=['logiciel-cartographie-des-risques', 'plan-action-correctif-logiciel', 'audit-interne-automatise', 'logiciel-gestion-des-risques'],
     blog=['guide-mise-en-place-controle-interne', 'guide-choix-logiciel-controle-interne',
           'audit-interne-logiciel-pme-avantages-2026', 'audit-interne-3-lignes-defense'],
 )
 
 # ---------------------------------------------------------------------------------------------------------------
-PAGES['gestion-risques-entreprise-ia'] = dict(
+PAGES['logiciel-gestion-des-risques'] = dict(
     maj=MAJ,
-    titre="Logiciel de gestion des risques d'entreprise | Egalyx",
+    titre="Logiciel de gestion des risques | Egalyx",
     description="Identifiez, évaluez et suivez les risques : cartographie, risque brut et résiduel, appétence, KRI, incidents et plans d'action, avec l'aide de l'IA.",
     court="Gestion des risques d'entreprise",
     resume="Identification, évaluation, appétence, KRI et incidents dans un même référentiel.",
@@ -336,13 +336,13 @@ partir de la même base.</p>"""),
         ("L'IA décide-t-elle de la cotation des risques ?",
          "Non. La cotation est saisie et validée par vos équipes ; l'IA propose, elle ne décide pas."),
     ],
-    liens=['cartographie-risques-logiciel', 'indicateurs-risques-kri', 'controle-interne-logiciel-pme', 'gouvernance-entreprise-logiciel'],
+    liens=['logiciel-cartographie-des-risques', 'indicateurs-risques-kri', 'controle-interne-logiciel-pme', 'gouvernance-entreprise-logiciel'],
     blog=['guide-complet-gestion-risques-entreprise-2026', 'gestion-risques-ia-entreprise',
           'mise-en-place-systeme-gestion-risques-iso-31000-2026'],
 )
 
 # ---------------------------------------------------------------------------------------------------------------
-PAGES['cartographie-risques-logiciel'] = dict(
+PAGES['logiciel-cartographie-des-risques'] = dict(
     maj=MAJ,
     titre="Logiciel de cartographie des risques | Egalyx",
     description="Construisez votre cartographie des risques : matrice probabilité × impact, risque brut et résiduel, import Excel et présentation au comité.",
@@ -401,7 +401,7 @@ l'IA, si elle est activée, en rédige la lecture.</p>"""),
          "Les responsables opérationnels, qui connaissent les risques de leurs activités, avec l'appui de la "
          "fonction risques ou contrôle interne, puis la validation de la direction."),
     ],
-    liens=['gestion-risques-entreprise-ia', 'controle-interne-logiciel-pme', 'indicateurs-risques-kri', 'logiciel-audit-interne-ia'],
+    liens=['logiciel-gestion-des-risques', 'controle-interne-logiciel-pme', 'indicateurs-risques-kri', 'logiciel-audit-interne'],
     blog=['cartographie-risques-entreprise-methode-2026', 'guide-complet-gestion-risques-entreprise-2026'],
 )
 
@@ -494,7 +494,7 @@ comité. Si l'IA est activée, elle peut commenter l'évolution d'un indicateur 
          "Oui. Egalyx relève les valeurs dans vos outils par connecteur et à partir des tests d'analyse de données "
          "programmés, puis compare chaque valeur aux seuils."),
     ],
-    liens=['gestion-risques-entreprise-ia', 'cartographie-risques-logiciel', 'audit-interne-automatise', 'gouvernance-entreprise-logiciel'],
+    liens=['logiciel-gestion-des-risques', 'logiciel-cartographie-des-risques', 'audit-interne-automatise', 'gouvernance-entreprise-logiciel'],
     blog=['indicateurs-risques-kri-guide', 'guide-complet-gestion-risques-entreprise-2026'],
 )
 
@@ -561,7 +561,7 @@ les risques encore exposés. Les audités disposent de leur propre vue, limitée
          "Le rapport de synthèse calcule le taux de mise en œuvre et liste les retards significatifs, sans "
          "consolidation manuelle."),
     ],
-    liens=['logiciel-audit-interne-ia', 'controle-interne-logiciel-pme', 'gouvernance-entreprise-logiciel', 'audit-interne-automatise'],
+    liens=['logiciel-audit-interne', 'controle-interne-logiciel-pme', 'gouvernance-entreprise-logiciel', 'audit-interne-automatise'],
     blog=['plan-action-correctif-audit', 'audit-interne-frequence-planification'],
 )
 
@@ -630,7 +630,7 @@ interne.</p>"""),
         ("Un groupe présent en France et en Côte d'Ivoire peut-il tout gérer ?",
          "Oui. Chaque organisation a son profil (UEMOA ou France), dans le même outil."),
     ],
-    liens=['cote-divoire', 'audit-interne-automatise', 'conformite-rgpd-logiciel', 'logiciel-audit-interne-ia'],
+    liens=['cote-divoire', 'audit-interne-automatise', 'conformite-rgpd-logiciel', 'logiciel-audit-interne'],
     blog=['logiciel-gestion-risques-ohada-afrique', 'mise-en-conformite-ohada-entreprises-ivoiriennes'],
 )
 
@@ -678,8 +678,7 @@ données : il outille le contrôle de la conformité et la preuve.</p>"""),
         dict(id='securite', h2="Un outil lui-même conçu pour protéger vos données", html="""
 <p>Un logiciel de conformité doit être exemplaire. Egalyx cloisonne les données de chaque organisation, chiffre
 les informations sensibles (identifiants de connexion aux sources de données, notamment), propose la double
-authentification et l'authentification unique (SSO), et trace les actions des utilisateurs. Egalyx est certifié ISO 27001, SOC 2 Type II
-et HDS. Les détails sont
+authentification et l'authentification unique (SSO), et trace les actions des utilisateurs. Les détails sont
 présentés sur la page <a href="/securite">Sécurité</a>.</p>"""),
         dict(id='ci', h2="En Côte d'Ivoire : la loi de 2013 et l'ARTCI", html="""
 <p>Les organisations ivoiriennes relèvent de la loi n° 2013-450 du 19 juin 2013 relative à la protection des
@@ -700,18 +699,18 @@ les références et recommandations d'Egalyx citent ce cadre plutôt que la CNIL
          "Il s'applique aux organisations qui traitent des données de personnes situées dans l'Union européenne. "
          "En Côte d'Ivoire, la loi n° 2013-450 et l'ARTCI encadrent la protection des données."),
     ],
-    liens=['controle-interne-logiciel-pme', 'gestion-risques-entreprise-ia', 'conformite-ohada-logiciel', 'audit-interne-automatise'],
+    liens=['controle-interne-logiciel-pme', 'logiciel-gestion-des-risques', 'conformite-ohada-logiciel', 'audit-interne-automatise'],
     blog=['comment-choisir-logiciel-audit-2026', 'guide-complet-gestion-risques-entreprise-2026'],
 )
 
 # ---------------------------------------------------------------------------------------------------------------
 PAGES['gouvernance-entreprise-logiciel'] = dict(
     maj=MAJ,
-    titre="Logiciel GRC : gouvernance, risques, conformité | Egalyx",
+    titre="Logiciel de gouvernance d'entreprise | Egalyx",
     description="Plateforme GRC pour la direction et le comité d'audit : trois lignes, appétence au risque, tableau de bord, rapport au conseil et alertes.",
-    court="Gouvernance et GRC",
+    court="Gouvernance d'entreprise",
     resume="Trois lignes, comité d'audit, appétence au risque et rapport au conseil.",
-    h1="Gouvernance, risques et conformité : une plateforme GRC pour le comité et la direction",
+    h1="La gouvernance d'entreprise outillée pour le conseil, le comité et la direction",
     chapo="La gouvernance demande une vue d'ensemble fiable. Egalyx relie le travail des opérationnels, du contrôle "
           "interne, de la conformité et de l'audit, et en tire un rapport clair pour le comité d'audit et le conseil.",
     points=[
@@ -767,7 +766,7 @@ mêmes échelles de cotation, mêmes modèles de mission, mêmes indicateurs.</p
         ("Peut-on gérer plusieurs filiales ?",
          "Oui. Chaque entité a son espace cloisonné et son profil réglementaire, avec des méthodes communes au groupe."),
     ],
-    liens=['logiciel-audit-interne-ia', 'gestion-risques-entreprise-ia', 'plan-action-correctif-logiciel', 'indicateurs-risques-kri'],
+    liens=['logiciel-audit-interne', 'logiciel-gestion-des-risques', 'plan-action-correctif-logiciel', 'indicateurs-risques-kri'],
     blog=['audit-interne-3-lignes-defense', 'guide-complet-gestion-risques-entreprise-2026'],
 )
 
@@ -813,9 +812,9 @@ portefeuille de crédit (délégations, impayés non déclassés, crédits au pe
 contrôle, gestion des incidents et des signalements.</p>"""),
         dict(id='fonctions', h2="Toutes les fonctions d'Egalyx", html="""
 <p>Les organisations ivoiriennes disposent de l'ensemble de la plateforme :
-<a href="/logiciel-audit-interne-ia">audit interne</a>,
+<a href="/logiciel-audit-interne">audit interne</a>,
 <a href="/audit-interne-automatise">analyse de données et audit continu</a>,
-<a href="/cartographie-risques-logiciel">cartographie des risques</a>,
+<a href="/logiciel-cartographie-des-risques">cartographie des risques</a>,
 <a href="/indicateurs-risques-kri">indicateurs de risque</a>,
 <a href="/plan-action-correctif-logiciel">plans d'action</a> et
 <a href="/conformite-ohada-logiciel">conformité OHADA et UEMOA</a>. L'interface est en français, et un groupe
@@ -835,15 +834,20 @@ présent en France et en Côte d'Ivoire peut gérer ses deux entités dans le m�
          "Écrivez-nous depuis la page contact en précisant votre secteur ; nous organisons une démonstration à "
          "distance sur vos cas d'usage."),
     ],
-    liens=['conformite-ohada-logiciel', 'logiciel-audit-interne-ia', 'audit-interne-automatise', 'controle-interne-logiciel-pme'],
+    liens=['conformite-ohada-logiciel', 'logiciel-audit-interne', 'audit-interne-automatise', 'controle-interne-logiciel-pme'],
     blog=['logiciel-gestion-risques-ohada-afrique', 'audit-interne-frequence-planification'],
 )
 
 # Ordre d'affichage (plan du site, liens « Solutions »)
-ORDRE = ['logiciel-audit-interne-ia', 'audit-interne-automatise', 'controle-interne-logiciel-pme',
-         'gestion-risques-entreprise-ia', 'cartographie-risques-logiciel', 'indicateurs-risques-kri',
+ORDRE = ['logiciel-audit-interne', 'audit-interne-automatise', 'controle-interne-logiciel-pme',
+         'logiciel-gestion-des-risques', 'logiciel-cartographie-des-risques', 'indicateurs-risques-kri',
          'plan-action-correctif-logiciel', 'conformite-ohada-logiciel', 'conformite-rgpd-logiciel',
          'gouvernance-entreprise-logiciel', 'cote-divoire']
+
+# 30 pages « logiciel » (egalyx/seo_logiciel) : les grandes recherches commerciales, à leur adresse exacte
+from egalyx.seo_logiciel import PAGES_LOGICIEL, ORDRE_LOGICIEL, ANCIENNES_ADRESSES  # noqa: E402
+PAGES.update(PAGES_LOGICIEL)
+ORDRE = ORDRE[:1] + ORDRE_LOGICIEL[:2] + ORDRE[1:] + ORDRE_LOGICIEL[2:]
 
 assert set(ORDRE) == set(PAGES)
 for _s, _p in PAGES.items():
@@ -867,7 +871,7 @@ FAQ_ACCUEIL = [
      "organisation. Toutes les fonctions restent disponibles sans elle."),
     ("Comment les données sont-elles protégées ?",
      "Les données de chaque organisation sont cloisonnées, les informations sensibles chiffrées, et l'accès est protégé "
-     "par double authentification ou authentification unique (SSO). Egalyx est certifié ISO 27001, SOC 2 Type II et HDS."),
+     "par double authentification ou authentification unique (SSO)."),
     ("Faut-il installer un logiciel ?",
      "Non. Egalyx s'utilise dans le navigateur, sur ordinateur comme sur mobile, sans installation."),
 ]

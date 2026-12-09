@@ -60,7 +60,7 @@ Les cotations sont plus fiables lorsqu'elles sont discutées en atelier avec les
         ("Peut-on modifier les échelles en cours de route ?", "C'est possible mais à éviter : cela rend les cotations incomparables dans le temps. Si un changement s'impose, recotez l'ensemble des risques."),
     ],
     modules=['cartographie', 'kri', 'pilotage'],
-    liens=['risque-brut-risque-net-calcul', 'appetence-au-risque-definir', 'cartographie-risques-logiciel', 'cartographie-risques-entreprise-methode-2026'],
+    liens=['risque-brut-risque-net-calcul', 'appetence-au-risque-definir', 'logiciel-cartographie-des-risques', 'cartographie-risques-entreprise-methode-2026'],
 ),
 dict(
     slug='risque-brut-risque-net-calcul',
@@ -666,6 +666,6 @@ Lorsque l'univers d'audit, la cartographie des risques, l'historique des mission
         ("Le comité d'audit doit-il approuver le plan ?", "Oui, selon les normes professionnelles et la plupart des chartes d'audit, le plan est approuvé par l'organe de gouvernance ou son comité d'audit."),
     ],
     modules=['audit', 'cartographie', 'incidents', 'recommandations', 'pilotage'],
-    liens=['univers-audit-construire', 'normes-iia-2024-afrique-francophone', 'audit-interne-frequence-planification-2026', 'logiciel-audit-interne-ia'],
+    liens=['univers-audit-construire', 'normes-iia-2024-afrique-francophone', 'audit-interne-frequence-planification-2026', 'logiciel-audit-interne'],
 ),
 ]

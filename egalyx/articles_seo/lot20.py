@@ -360,7 +360,7 @@ Egalyx couvre l'audit interne, la cartographie, le contrôle permanent, les inci
         ("L'installation sur site est-elle possible ?", "Selon les éditeurs ; chez Egalyx, une installation sur site s'étudie sur demande, en complément de l'offre en ligne."),
     ],
     modules=['audit', 'cartographie', 'recommandations', 'analyse', 'multi', 'lcbft'],
-    liens=['gestion-risques-banques-afrique-ouest', 'rapport-annuel-controle-interne-banque-umoa', 'logiciel-audit-interne-ia', 'logiciel-grc-cloud-ou-installation-locale'],
+    liens=['gestion-risques-banques-afrique-ouest', 'rapport-annuel-controle-interne-banque-umoa', 'logiciel-audit-interne', 'logiciel-grc-cloud-ou-installation-locale'],
 ),
 dict(
     slug='logiciel-plan-continuite-activite',

@@ -78,7 +78,7 @@ Les décisions sont suivies dans le [registre des risques](/guides/registre-des-
         ],
         retenir='Évaluez chaque risque avant et après contrôles ; ne comptez que les contrôles réellement efficaces, et traitez tout résiduel supérieur au niveau cible.',
         liens=['echelle-probabilite-impact-cotation', 'registre-des-risques-modele', 'tester-efficacite-controle-cle'],
-        page_produit=('Cartographie des risques dans Egalyx', '/cartographie-risques-logiciel'),
+        page_produit=('Cartographie des risques dans Egalyx', '/logiciel-cartographie-des-risques'),
     ),
     dict(
         slug='echelle-probabilite-impact-cotation',
@@ -126,7 +126,7 @@ Certaines organisations donnent plus de poids à l’impact qu’à la probabili
         ],
         retenir='Des repères de fréquence pour la probabilité, plusieurs axes chiffrés pour l’impact, quatre ou cinq niveaux, et des zones de criticité qui déclenchent une action précise.',
         liens=['risque-inherent-risque-residuel', 'registre-des-risques-modele', 'appetence-au-risque-definition'],
-        page_produit=('Matrice des risques dans Egalyx', '/cartographie-risques-logiciel'),
+        page_produit=('Matrice des risques dans Egalyx', '/logiciel-cartographie-des-risques'),
     ),
     dict(
         slug='registre-des-risques-modele',
@@ -167,7 +167,7 @@ Le [nœud papillon](/guides/analyse-noeud-papillon-bowtie) aide à structurer ca
         ],
         retenir='Une ligne par risque, un propriétaire, une cotation avant et après contrôles, une décision et une action suivie : c’est ce qui fait d’un registre un outil de pilotage.',
         liens=['risque-inherent-risque-residuel', 'analyse-noeud-papillon-bowtie', 'base-incidents-pertes-operationnelles'],
-        page_produit=('Registre et cartographie dans Egalyx', '/cartographie-risques-logiciel'),
+        page_produit=('Registre et cartographie dans Egalyx', '/logiciel-cartographie-des-risques'),
     ),
     dict(
         slug='analyse-noeud-papillon-bowtie',
@@ -203,7 +203,7 @@ Ce schéma montre en un coup d’œil que la défense repose sur deux contrôles
         ],
         retenir='Le nœud papillon met sur une page causes, événement, conséquences et barrières : idéal pour les risques majeurs et pour voir où il manque un contrôle.',
         liens=['registre-des-risques-modele', 'controle-preventif-detectif-correctif', 'triangle-de-la-fraude-cressey'],
-        page_produit=('Analyse des risques dans Egalyx', '/gestion-risques-entreprise-ia'),
+        page_produit=('Analyse des risques dans Egalyx', '/logiciel-gestion-des-risques'),
     ),
     dict(
         slug='risque-operationnel-categories-bale',
@@ -234,7 +234,7 @@ Ce schéma montre en un coup d’œil que la défense repose sur deux contrôles
         ],
         retenir='Classez risques et incidents dans les sept catégories de Bâle : vous pourrez comparer exposition estimée et pertes réelles, et parler le langage des auditeurs.',
         liens=['base-incidents-pertes-operationnelles', 'registre-des-risques-modele', 'triangle-de-la-fraude-cressey'],
-        page_produit=('Incidents et risques dans Egalyx', '/gestion-risques-entreprise-ia'),
+        page_produit=('Incidents et risques dans Egalyx', '/logiciel-gestion-des-risques'),
     ),
     dict(
         slug='base-incidents-pertes-operationnelles',
@@ -278,7 +278,7 @@ Voir les [sept catégories de Bâle](/guides/risque-operationnel-categories-bale
         ],
         retenir='Déclarez pertes, incidents sans perte et quasi-incidents, reliez-les aux risques et aux contrôles défaillants, et servez-vous-en pour corriger la cartographie.',
         liens=['risque-operationnel-categories-bale', 'registre-des-risques-modele', 'echelle-probabilite-impact-cotation'],
-        page_produit=('Gestion des incidents dans Egalyx', '/gestion-risques-entreprise-ia'),
+        page_produit=('Gestion des incidents dans Egalyx', '/logiciel-gestion-des-risques'),
     ),
     dict(
         slug='plan-continuite-activite-bia',
@@ -314,7 +314,7 @@ Chaque test donne lieu à un compte rendu et à des actions. La restauration des
         ],
         retenir='Le BIA fixe, activité par activité, la durée d’arrêt et la perte de données acceptables ; le plan en découle, et seuls les tests réguliers prouvent qu’il fonctionne.',
         liens=['itgc-controles-generaux-informatiques', 'risque-operationnel-categories-bale', 'evaluation-risque-fournisseur-tiers'],
-        page_produit=('Plans de continuité dans Egalyx', '/gestion-risques-entreprise-ia'),
+        page_produit=('Plans de continuité dans Egalyx', '/logiciel-gestion-des-risques'),
     ),
     dict(
         slug='evaluation-risque-fournisseur-tiers',
@@ -379,6 +379,6 @@ Trois niveaux suffisent souvent : critique, important, standard."""),
         ],
         retenir='Pression, opportunité, rationalisation : fermez d’abord les opportunités par les contrôles, et réduisez pressions et justifications par la culture et l’exemple.',
         liens=['separation-des-taches-matrice', 'analyse-de-donnees-audit-tests', 'dispositif-d-alerte-lanceur'],
-        page_produit=('Lutte contre la fraude dans Egalyx', '/gestion-risques-entreprise-ia'),
+        page_produit=('Lutte contre la fraude dans Egalyx', '/logiciel-gestion-des-risques'),
     ),
 ]

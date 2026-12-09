@@ -31,7 +31,7 @@ ARTICLES = [
         ],
         retenir='La charte fixe le mandat, l’indépendance et les droits d’accès de l’audit interne ; faites-la approuver par le comité d’audit et diffusez-la avant les premières missions.',
         liens=['plan-audit-fonde-sur-les-risques', 'comite-d-audit-role-missions', 'evaluation-externe-qualite-audit-interne'],
-        page_produit=('La fonction d’audit dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('La fonction d’audit dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='plan-audit-fonde-sur-les-risques',
@@ -67,7 +67,7 @@ La note globale classe les entités ; les plus risquées sont auditées en prior
         ],
         retenir='Partez de l’univers d’audit et de la cartographie, notez chaque entité, ajustez à la capacité réelle avec une réserve, et faites valider le plan par le comité d’audit.',
         liens=['charte-audit-interne-modele', 'lettre-de-mission-audit-interne', 'registre-des-risques-modele'],
-        page_produit=('Programme d’audit dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Programme d’audit dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='lettre-de-mission-audit-interne',
@@ -99,7 +99,7 @@ La note globale classe les entités ; les plus risquées sont auditées en prior
         ],
         retenir='Une lettre de mission précise sur les objectifs, le périmètre, le calendrier et les documents attendus, envoyée à l’avance, fait gagner du temps à tout le monde.',
         liens=['charte-audit-interne-modele', 'plan-audit-fonde-sur-les-risques', 'entretien-audit-techniques'],
-        page_produit=('Lettres de mission dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Lettres de mission dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='feuille-de-travail-audit',
@@ -129,7 +129,7 @@ La note globale classe les entités ; les plus risquées sont auditées en prior
         ],
         retenir='Une feuille de travail doit permettre à un tiers de refaire le raisonnement : source, méthode, résultats, conclusion, preuves et revue.',
         liens=['rediger-un-constat-d-audit', 'tester-efficacite-controle-cle', 'echantillonnage-statistique-audit'],
-        page_produit=('Feuilles de travail dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Feuilles de travail dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='rediger-un-constat-d-audit',
@@ -158,7 +158,7 @@ La note globale classe les entités ; les plus risquées sont auditées en prior
         ],
         retenir='Condition, critère, cause, conséquence, correction : un constat chiffré dont la recommandation traite la cause a toutes les chances d’être mis en œuvre.',
         liens=['feuille-de-travail-audit', 'suivi-des-recommandations-audit', 'deficience-controle-interne-classement'],
-        page_produit=('Constats et rapports dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Constats et rapports dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='suivi-des-recommandations-audit',
@@ -261,7 +261,7 @@ La seconde est plus économique et adaptée aux petites équipes ; la première 
         ],
         retenir='Une évaluation externe tous les cinq ans au minimum : préparez-la par une auto-évaluation, des dossiers de mission propres et un plan d’amélioration.',
         liens=['charte-audit-interne-modele', 'feuille-de-travail-audit', 'comite-d-audit-role-missions'],
-        page_produit=('Méthodologie d’audit dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Méthodologie d’audit dans Egalyx', '/logiciel-audit-interne'),
     ),
     dict(
         slug='echantillonnage-statistique-audit',
@@ -330,6 +330,6 @@ Demandez des **exemples concrets** : « Pouvez-vous me montrer le dernier dossie
         ],
         retenir='Préparez, posez des questions ouvertes, demandez des exemples concrets, restez neutre, et ne transformez une déclaration en constat qu’après l’avoir vérifiée.',
         liens=['lettre-de-mission-audit-interne', 'feuille-de-travail-audit', 'rediger-un-constat-d-audit'],
-        page_produit=('Missions d’audit dans Egalyx', '/logiciel-audit-interne-ia'),
+        page_produit=('Missions d’audit dans Egalyx', '/logiciel-audit-interne'),
     ),
 ]

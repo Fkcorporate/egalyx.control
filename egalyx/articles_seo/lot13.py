@@ -438,7 +438,7 @@ L'assistant IA d'Egalyx aide à rédiger et à structurer (constats, recommandat
         ("Peut-on utiliser un outil d'IA grand public pour des données d'audit ?", "Avec prudence : il faut vérifier les conditions d'utilisation des données et éviter d'y soumettre des informations confidentielles."),
     ],
     modules=['ia', 'audit', 'analyse'],
-    liens=['logiciel-audit-interne-ia', 'rediger-constat-audit-critere-cause-consequence', 'normes-iia-2024-afrique-francophone'],
+    liens=['logiciel-audit-interne', 'rediger-constat-audit-critere-cause-consequence', 'normes-iia-2024-afrique-francophone'],
 ),
 dict(
     slug='preuves-audit-gestion-documentaire',

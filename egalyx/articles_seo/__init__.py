@@ -53,24 +53,24 @@ def calendrier(n):
 
 # ------------------------------------------------------------------ fonctions d'Egalyx citées dans les articles
 MODULES = {
-    'cartographie': ("Cartographie des risques", "identification, cotation brute et nette, matrice de criticité, appétence au risque et plans de traitement", '/cartographie-risques-logiciel'),
+    'cartographie': ("Cartographie des risques", "identification, cotation brute et nette, matrice de criticité, appétence au risque et plans de traitement", '/logiciel-cartographie-des-risques'),
     'kri': ("Indicateurs de risque (KRI)", "seuils d'alerte, saisie des mesures, tendances et alertes automatiques", '/indicateurs-risques-kri'),
-    'incidents': ("Registre des incidents", "déclaration, qualification, coût, analyse des causes et rattachement au risque et aux dispositifs de maîtrise", '/gestion-risques-entreprise-ia'),
+    'incidents': ("Registre des incidents", "déclaration, qualification, coût, analyse des causes et rattachement au risque et aux dispositifs de maîtrise", '/logiciel-risque-operationnel'),
     'plans': ("Plans d'action", "responsables, échéances, avancement, relances et preuves de réalisation", '/plan-action-correctif-logiciel'),
-    'audit': ("Audit interne", "univers d'audit, plan fondé sur les risques, lettre de mission, programme de travail, feuilles de travail, rapport", '/logiciel-audit-interne-ia'),
+    'audit': ("Audit interne", "univers d'audit, plan fondé sur les risques, lettre de mission, programme de travail, feuilles de travail, rapport", '/logiciel-audit-interne'),
     'recommandations': ("Suivi des recommandations", "chaque constat devient une recommandation suivie jusqu'à sa clôture, avec relances et taux de mise en œuvre", '/plan-action-correctif-logiciel'),
-    'controle_interne': ("Contrôle interne", "référentiel de contrôles, campagnes d'autoévaluation, contrôles de 1er et 2e niveau, tests et preuves", '/controle-interne-logiciel-pme'),
+    'controle_interne': ("Contrôle interne", "référentiel de contrôles, campagnes d'autoévaluation, contrôles de 1er et 2e niveau, tests et preuves", '/logiciel-controle-interne'),
     'processus': ("Processus et procédures", "cartographie des processus, logigrammes, procédures et rattachement des risques et contrôles", '/controle-interne-logiciel-pme'),
     'analyse': ("Analyse de données et audit continu", "tests sur fichiers (doublons, fractionnement, jours non ouvrés, écritures sensibles) et analyses programmées", '/audit-interne-automatise'),
-    'conformite': ("Conformité", "veille réglementaire, plans de mise en conformité et contrôles associés", '/conformite-ohada-logiciel'),
-    'lcbft': ("Tiers et LCB-FT", "connaissance des tiers, criblage des listes de sanctions, niveau de vigilance", '/conformite-ohada-logiciel'),
-    'alerte': ("Dispositif d'alerte", "signalements confidentiels, accusé de réception, délais de traitement et confidentialité du lanceur d'alerte", '/conformite-rgpd-logiciel'),
+    'conformite': ("Conformité", "veille réglementaire, plans de mise en conformité et contrôles associés", '/logiciel-conformite'),
+    'lcbft': ("Tiers et LCB-FT", "connaissance des tiers, criblage des listes de sanctions, niveau de vigilance", '/logiciel-criblage-sanctions'),
+    'alerte': ("Dispositif d'alerte", "signalements confidentiels, accusé de réception, délais de traitement et confidentialité du lanceur d'alerte", '/logiciel-dispositif-alerte'),
     'rgpd': ("Données personnelles", "risques sur les données dans la cartographie, contrôles des habilitations et des sous-traitants, questionnaires et plans d'action", '/conformite-rgpd-logiciel'),
     'elearning': ("E-learning de conformité", "modules de formation, campagnes par public, quiz, attestations et suivi des taux de réalisation", '/conformite-ohada-logiciel'),
     'budget': ("Contrôle de l'exécution budgétaire", "import de l'export de la chaîne de la dépense, 12 tests (dépassements, doubles paiements, fractionnement, arriérés…) et suivi par programme et par direction", '/conformite-ohada-logiciel'),
-    'pca': ("Continuité d'activité", "analyse d'impact, plans de continuité, exercices et suivi des actions", '/gestion-risques-entreprise-ia'),
+    'pca': ("Continuité d'activité", "analyse d'impact, plans de continuité, exercices et suivi des actions", '/logiciel-gestion-des-risques'),
     'pilotage': ("Pilotage de la direction", "tableau de bord stratégique et rapport au comité d'audit prêt à présenter", '/gouvernance-entreprise-logiciel'),
-    'ia': ("Assistant IA", "aide à la rédaction des constats et des rapports, activable organisation par organisation ; l'auditeur garde la main", '/logiciel-audit-interne-ia'),
+    'ia': ("Assistant IA", "aide à la rédaction des constats et des rapports, activable organisation par organisation ; l'auditeur garde la main", '/logiciel-audit-interne'),
     'multi': ("Groupes et filiales", "pays, pôles, directions et filiales dans un même espace, avec cloisonnement des accès", '/gouvernance-entreprise-logiciel'),
 }
 

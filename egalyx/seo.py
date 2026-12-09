@@ -22,7 +22,7 @@ from datetime import date
 from flask import Response, abort, redirect, render_template, request, url_for
 from flask_login import current_user
 
-from egalyx.seo_pages import PAGES, ORDRE, FAQ_ACCUEIL
+from egalyx.seo_pages import PAGES, ORDRE, FAQ_ACCUEIL, ANCIENNES_ADRESSES
 
 HOTE = os.environ.get('EGALYX_SEO_HOTE', 'www.egalyx.com').strip().lower()
 SITE = 'https://' + HOTE
@@ -102,7 +102,8 @@ def page_cle(slug):
         a = _blog._par_slug(current_app, s)
         if a and a.get('indexable', True):
             articles.append(a)
-    return render_template('seo/page_cle.html', page=p, slug=slug, pages_liees=liees, articles=articles,
+    toutes = [(s, PAGES[s]['court']) for s in ORDRE if s != slug]
+    return render_template('seo/page_cle.html', page=p, slug=slug, pages_liees=liees, articles=articles, toutes=toutes,
                            site=SITE, maj_affichee=date.fromisoformat(p.get('maj', MAJ_SITE)).strftime('%d/%m/%Y'))
 
 
@@ -186,6 +187,14 @@ def enregistrer(app):
         ep = 'seo_' + slug.replace('-', '_')
         if ep not in vues:
             app.add_url_rule('/' + slug, ep, (lambda s=slug: page_cle(s)))
+        noms.add(ep)
+
+    # anciennes adresses fusionnées dans une page plus forte : renvoi permanent (301)
+    for ancien, nouveau in ANCIENNES_ADRESSES.items():
+        ep = 'seo_ancien_' + ancien.replace('-', '_')
+        if ep in vues:
+            continue
+        app.add_url_rule('/' + ancien, ep, (lambda n=nouveau: redirect('/' + n, 301)))
         noms.add(ep)
 
     def page_ci(*a, **k):
