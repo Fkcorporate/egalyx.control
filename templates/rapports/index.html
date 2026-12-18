@@ -1,277 +1,106 @@
 {% extends "base.html" %}
-{% import "_macros/cotation.html" as cot %}
-
+{% import "_macros/page.html" as pg %}
+{% block title %}Rapports et analyses{% endblock %}
+{% block styles %}{{ pg.styles() }}
+<style>
+.ra .ra-nav{position:sticky;top:0;z-index:5;background:var(--bs-body-bg,#fff);padding:.5rem 0 .6rem;margin-bottom:.6rem;border-bottom:1px solid #E2E8F0;display:flex;gap:.4rem;flex-wrap:wrap}
+.ra .ra-nav a{font-size:.85rem;padding:.3rem .75rem;border:1px solid #E2E8F0;border-radius:999px;color:#334155;text-decoration:none;background:#fff}
+.ra .ra-nav a:hover{border-color:#2B6CB0;color:#1E3A5F}
+.ra section{scroll-margin-top:4rem;margin-bottom:1.6rem}
+.ra h2.ra-titre{font-size:1.15rem;font-weight:700;color:#0F172A;margin:0 0 .8rem;display:flex;align-items:center;gap:.5rem}
+.ra h2.ra-titre i{color:#2B6CB0}
+.ra .ra-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.7rem;margin-bottom:.9rem}
+.ra .ra-kpi{border:1px solid #E2E8F0;border-radius:.8rem;padding:.75rem .9rem;background:#fff}
+.ra .ra-kpi .l{font-size:.78rem;color:#64748B;line-height:1.25}
+.ra .ra-kpi .v{font-size:1.55rem;font-weight:700;color:#0F172A;margin-top:.15rem}
+.ra .ra-kpi.danger .v{color:#C53030}.ra .ra-kpi.warning .v{color:#B7791F}
+.ra .ra-grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:.9rem;align-items:start}
+.ra .ra-carte{border:1px solid #E2E8F0;border-radius:.8rem;background:#fff;padding:.9rem 1rem}
+.ra .ra-carte h3{font-size:.95rem;font-weight:600;color:#1E293B;margin:0 0 .6rem}
+.ra table.ra-tab{width:100%;font-size:.86rem;border-collapse:collapse}
+.ra table.ra-tab th{background:#F1F5F9;color:#334155;font-weight:600;text-align:left;padding:.45rem .55rem;border-bottom:1px solid #E2E8F0;white-space:nowrap}
+.ra table.ra-tab td{padding:.42rem .55rem;border-bottom:1px solid #F1F5F9;vertical-align:top}
+.ra .ra-vide{color:#64748B;font-size:.88rem;font-style:italic;padding:.3rem 0}
+.ra .ra-note{font-size:.85rem;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:.5rem;padding:.4rem .7rem;margin-bottom:.7rem}
+.ra .ra-erreur{font-size:.9rem;color:#9B2C2C;background:#FFF5F5;border:1px solid #FED7D7;border-radius:.6rem;padding:.6rem .8rem}
+.ra .niv{display:inline-block;border-radius:999px;padding:.1rem .55rem;font-size:.78rem;font-weight:600;color:#fff}
+.ra .niv-Critique{background:#C53030}.ra .niv-Élevé{background:#DD6B20}.ra .niv-Moyen{background:#D69E2E}.ra .niv-Faible{background:#2F855A}
+.ra .ra-graph{position:relative;height:240px}
+.ra .ra-carte img{max-width:100%;height:auto;display:block;margin:0 auto}
+@media print{.ra .ra-nav,.ra .no-print{display:none!important}.ra section{break-inside:avoid-page}}
+</style>{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2"><i class="fas fa-chart-bar"></i> Rapports et Analyses</h1>
-    <div class="btn-toolbar mb-2 mb-md-0">
-        <button class="btn btn-outline-primary" onclick="genererRapportPDF()">
-            <i class="fas fa-file-pdf"></i> Exporter PDF
-        </button>
+<div class="container-fluid ra" style="max-width:1400px">
+  {% call pg.entete('Rapports et analyses', 'fa-chart-bar', (organisation ~ ' · ' if organisation else '') ~ 'Données au ' ~ rapport.genere_le.strftime('%d/%m/%Y à %H:%M') ~ ' · flux sur 12 mois : ' ~ rapport.periode) %}
+    <div class="d-flex gap-2 no-print">
+      <a class="btn btn-sm btn-primary" href="{{ url_for('rapports', format='pdf') }}"><i class="fas fa-file-pdf me-1"></i>Exporter en PDF</a>
+      <a class="btn btn-sm btn-outline-success" href="{{ url_for('rapports', format='xlsx') }}"><i class="fas fa-file-excel me-1"></i>Exporter en Excel</a>
+      <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
     </div>
-</div>
+  {% endcall %}
 
-<div class="row">
-    <!-- Statistiques générales -->
-    <div class="col-lg-3 col-md-6 mb-4">
-        <div class="card border-left-primary shadow h-100 py-2">
-            <div class="card-body">
-                <div class="row no-gutters align-items-center">
-                    <div class="col mr-2">
-                        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
-                            Risques Identifiés
-                        </div>
-                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_risques }}</div>
-                    </div>
-                    <div class="col-auto">
-                        <i class="fas fa-exclamation-triangle fa-2x text-gray-300"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+  <nav class="ra-nav" aria-label="Modules du rapport">
+    {% for s in rapport.sections %}<a href="#{{ s.cle }}"><i class="fas {{ s.icone }} me-1"></i>{{ s.titre }}</a>{% endfor %}
+  </nav>
 
-    <div class="col-lg-3 col-md-6 mb-4">
-        <div class="card border-left-success shadow h-100 py-2">
-            <div class="card-body">
-                <div class="row no-gutters align-items-center">
-                    <div class="col mr-2">
-                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
-                            Évaluations (30j)
-                        </div>
-                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ evaluations_recentes }}</div>
-                    </div>
-                    <div class="col-auto">
-                        <i class="fas fa-chart-bar fa-2x text-gray-300"></i>
-                    </div>
-                </div>
-            </div>
+  {% for s in rapport.sections %}
+  <section id="{{ s.cle }}">
+    <h2 class="ra-titre"><i class="fas {{ s.icone }}"></i>{{ s.titre }}</h2>
+    {% if s.erreur %}
+      <div class="ra-erreur"><i class="fas fa-circle-exclamation me-1"></i>{{ s.erreur }} Le reste du rapport est à jour.</div>
+    {% else %}
+      <div class="ra-kpis">
+        {% for lib, val, ton in s.kpis %}<div class="ra-kpi {{ ton or '' }}"><div class="l">{{ lib }}</div><div class="v">{{ val }}</div></div>{% endfor %}
+      </div>
+      {% for n in s.notes %}<div class="ra-note"><i class="fas fa-circle-info me-1"></i>{{ n }}</div>{% endfor %}
+      {% if s.graphiques or s.matrice %}
+      <div class="ra-grille mb-3">
+        {% if s.matrice %}<div class="ra-carte"><h3>Matrice des risques (niveau net)</h3><img src="data:image/png;base64,{{ s.matrice }}" alt="Matrice des risques" class="img-fluid"></div>{% endif %}
+        {% for g in s.graphiques %}
+        <div class="ra-carte"><h3>{{ g.titre }}</h3>
+          {% if g.valeurs|sum > 0 %}<div class="ra-graph"><canvas id="{{ g.id }}" aria-label="{{ g.titre }}" role="img"></canvas></div>
+          {% else %}<div class="ra-vide">Pas encore de données sur la période.</div>{% endif %}
         </div>
-    </div>
-
-    <div class="col-lg-3 col-md-6 mb-4">
-        <div class="card border-left-info shadow h-100 py-2">
-            <div class="card-body">
-                <div class="row no-gutters align-items-center">
-                    <div class="col mr-2">
-                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
-                            KRI Actifs
-                        </div>
-                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_kri }}</div>
-                    </div>
-                    <div class="col-auto">
-                        <i class="fas fa-chart-line fa-2x text-gray-300"></i>
-                    </div>
-                </div>
-            </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="ra-grille">
+        {% for t in s.tableaux %}
+        <div class="ra-carte" {% if t.entetes|length > 4 %}style="grid-column:1/-1"{% endif %}>
+          <h3>{{ t.titre }}</h3>
+          {% if t.lignes %}
+          <div class="table-responsive"><table class="ra-tab">
+            <thead><tr>{% for e in t.entetes %}<th>{{ e }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for l in t.lignes %}<tr>{% for v in l %}<td>{% if t.niveau_col is defined and loop.index0 == t.niveau_col %}<span class="niv niv-{{ v }}">{{ v }}</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+          </table></div>
+          {% else %}<div class="ra-vide">{{ t.vide }}</div>{% endif %}
         </div>
-    </div>
-
-    <div class="col-lg-3 col-md-6 mb-4">
-        <div class="card border-left-warning shadow h-100 py-2">
-            <div class="card-body">
-                <div class="row no-gutters align-items-center">
-                    <div class="col mr-2">
-                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
-                            Processus
-                        </div>
-                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_processus }}</div>
-                    </div>
-                    <div class="col-auto">
-                        <i class="fas fa-sitemap fa-2x text-gray-300"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row">
-    <!-- Répartition par catégorie -->
-    <div class="col-lg-6 mb-4">
-        <div class="card shadow">
-            <div class="card-header bg-primary text-white">
-                <h6 class="m-0 font-weight-bold"><i class="fas fa-chart-pie"></i> Risques par Catégorie</h6>
-            </div>
-            <div class="card-body">
-                <canvas id="categorieChart" width="400" height="200"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <!-- Évolution temporelle -->
-    <div class="col-lg-6 mb-4">
-        <div class="card shadow">
-            <div class="card-header bg-success text-white">
-                <h6 class="m-0 font-weight-bold"><i class="fas fa-chart-line"></i> Évolution des Évaluations</h6>
-            </div>
-            <div class="card-body">
-                <canvas id="evolutionChart" width="400" height="200"></canvas>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row">
-    <!-- Matrice des risques consolidée -->
-    <div class="col-lg-8 mb-4">
-        <div class="card shadow">
-            <div class="card-header bg-warning text-dark">
-                <h6 class="m-0 font-weight-bold"><i class="fas fa-th"></i> Matrice des Risques Consolidée</h6>
-            </div>
-            <div class="card-body text-center">
-                {% if matrice_consolidee %}<img src="data:image/png;base64,{{ matrice_consolidee }}" alt="Matrice consolidée" class="img-fluid">{% else %}<p class="text-muted text-center my-4">Aucun risque évalué.</p>{% endif %}
-            </div>
-        </div>
-    </div>
-
-    <!-- Top risques -->
-    <div class="col-lg-4 mb-4">
-        <div class="card shadow">
-            <div class="card-header bg-danger text-white">
-                <h6 class="m-0 font-weight-bold"><i class="fas fa-exclamation-circle"></i> Top 5 Risques Critiques</h6>
-            </div>
-            <div class="card-body">
-                <div class="list-group">
-                    {% for risque in top_risques %}
-                    <div class="list-group-item">
-                        <div class="d-flex w-100 justify-content-between">
-                            <h6 class="mb-1">{{ risque.reference }}</h6>
-                            {{ cot.badge_score(risque.score, prefixe='Net') }}
-                        </div>
-                        <p class="mb-1 small">{{ risque.intitule }}</p>
-                        <small class="text-muted">{{ risque.cartographie_nom }}</small>
-                    </div>
-                    {% else %}
-                    <p class="text-muted">Aucun risque critique identifié</p>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Rapport détaillé -->
-<div class="row">
-    <div class="col-12">
-        <div class="card shadow">
-            <div class="card-header bg-info text-white">
-                <h6 class="m-0 font-weight-bold"><i class="fas fa-file-alt"></i> Rapport Détaillé</h6>
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-6">
-                        <h6>Synthèse par Direction</h6>
-                        <div class="table-responsive">
-                            <table class="table table-sm">
-                                <thead>
-                                    <tr>
-                                        <th>Direction</th>
-                                        <th>Risques</th>
-                                        <th>Moyenne Score</th>
-                                        <th>Critiques</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for stat in stats_directions %}
-                                    <tr>
-                                        <td>{{ stat.nom }}</td>
-                                        <td>{{ stat.nb_risques }}</td>
-                                        <td>
-                                            {{ cot.badge_score(stat.moyenne_score) }}
-                                        </td>
-                                        <td>{{ stat.nb_critiques }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <h6>Indicateurs de Performance</h6>
-                        <div class="list-group">
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                Taux de couverture KRI
-                                <span class="badge bg-primary badge-pill">{{ taux_couverture_kri }}%</span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                Délai moyen d'évaluation
-                                <span class="badge bg-info badge-pill">{{ (delai_moyen_evaluation ~ ' j') if delai_moyen_evaluation is not none else '—' }}</span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                Actions conformité en retard
-                                <span class="badge bg-{% if actions_retardees > 0 %}danger{% else %}success{% endif %} badge-pill">
-                                    {{ actions_retardees }}
-                                </span>
-                            </div>
-                            <div class="list-group-item d-flex justify-content-between align-items-center">
-                                Processus documentés
-                                <span class="badge bg-success badge-pill">{{ taux_processus_documentes }}%</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+  {% endfor %}
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Graphique des catégories
-    const ctxCategorie = document.getElementById('categorieChart').getContext('2d');
-    new Chart(ctxCategorie, {
-        type: 'pie',
-        data: {
-            labels: {{ risques_par_categorie|map(attribute=0)|list|tojson }},
-            datasets: [{
-                data: {{ risques_par_categorie|map(attribute=1)|list|tojson }},
-                backgroundColor: [
-                    '#007bff', '#28a745', '#dc3545', '#ffc107', 
-                    '#6f42c1', '#e83e8c', '#fd7e14', '#20c997'
-                ]
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: {
-                    position: 'bottom'
-                }
-            }
-        }
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof Chart === 'undefined') return;
+  const graphiques = {{ rapport.sections|map(attribute='graphiques')|sum(start=[])|tojson }};
+  graphiques.forEach(function (g) {
+    const el = document.getElementById(g.id);
+    if (!el) return;
+    const rond = g.type === 'doughnut';
+    new Chart(el, {
+      type: g.type,
+      data: {labels: g.libelles, datasets: [{label: g.titre, data: g.valeurs,
+             backgroundColor: rond ? g.couleurs : g.couleurs[0], borderRadius: rond ? 0 : 4, maxBarThickness: 34}]},
+      options: {responsive: true, maintainAspectRatio: false,
+                plugins: {legend: {display: rond, position: 'right'}},
+                scales: rond ? {} : {y: {beginAtZero: true, ticks: {precision: 0}}, x: {grid: {display: false}}}}
     });
-
-    // Graphique d'évolution
-    const ctxEvolution = document.getElementById('evolutionChart').getContext('2d');
-    new Chart(ctxEvolution, {
-        type: 'line',
-        data: {
-            labels: ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun'],
-            datasets: [{
-                label: 'Évaluations réalisées',
-                data: [12, 19, 15, 25, 22, 30],
-                borderColor: '#28a745',
-                backgroundColor: 'rgba(40, 167, 69, 0.1)',
-                fill: true
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: {
-                y: {
-                    beginAtZero: true
-                }
-            }
-        }
-    });
+  });
 });
-
-function genererRapportPDF() {
-    alert('Fonctionnalité d\'export PDF en cours de développement');
-    // Implémentation future avec une bibliothèque comme jsPDF
-}
 </script>
 {% endblock %}
