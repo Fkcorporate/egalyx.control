@@ -125,3 +125,18 @@ def test_anciennes_adresses_redirigees(client):
         r = client.get('/' + ancien)
         assert r.status_code == 301 and r.headers['Location'].endswith('/' + nouveau)
         assert client.get('/' + nouveau).status_code == 200
+
+
+def test_sitemap_contient_toutes_les_pages():
+    """Le /sitemap.xml de app.py doit servir sitemap_base() : les 41 pages clés y figurent (et pas les anciennes adresses)."""
+    src = open(os.path.join(RACINE, 'app.py'), encoding='utf-8').read()
+    i = src.index("@app.route('/sitemap.xml')")
+    assert 'return sitemap_base()' in src[i:i + 800]
+    from flask import Flask as F
+    from egalyx import seo
+    with F(__name__).test_request_context('/sitemap.xml'):
+        xml = seo.sitemap_base().get_data(as_text=True)
+    for slug in seo_pages.ORDRE:
+        assert f'/{slug}</loc>' in xml, slug
+    for ancien in ANCIENNES_ADRESSES:
+        assert f'/{ancien}</loc>' not in xml

@@ -21263,6 +21263,10 @@ class ProcessusMetierDirection(db.Model):
     def __repr__(self):
         return f"<ProcessusMetierDirection processus={self.processus_metier_id} direction={self.direction_id}>"
 
+
+# Table de liaison sous son nom historique : app.py (modification d'un processus métier) l'importe sous ce nom.
+processus_metier_directions = ProcessusMetierDirection.__table__
+
 class PermissionOperateur(db.Model):
     """Permissions spécifiques pour les opérateurs"""
     __tablename__ = 'permissions_operateur'
@@ -22319,3 +22323,16 @@ class ParametreSite(db.Model):
     cle = db.Column(db.String(80), primary_key=True)
     valeur = db.Column(db.JSON)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# ============================================================================ journal d'activité (compatibilité)
+def log_activity(user_id, action, description=None, entite_type=None, entite_id=None):
+    """Plusieurs écrans importent log_activity depuis models (création, duplication et changement de statut d'un
+    indicateur, création rapide d'un KRI). La fonction est dans utils : sans ce relais, l'import échouait APRÈS
+    l'enregistrement et l'utilisateur voyait « Erreur lors de la création » alors que l'indicateur était créé.
+    La journalisation ne doit jamais faire échouer l'action elle-même."""
+    try:
+        from utils import log_activity as _log
+        return _log(user_id, action, description, entite_type, entite_id)
+    except Exception:  # noqa: BLE001
+        return False

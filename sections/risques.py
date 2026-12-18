@@ -1344,10 +1344,14 @@ def telecharger_rapport_cartographie_pdf(cartographie_id):
     
     if campagnes and len(campagnes) > 0:
         try:
-            from utils import generer_matrice_risques, generer_matrice_criticite, generer_matrice_priorisation
-            matrice_classique = generer_matrice_risques(cartographie, campagnes[0])
-            matrice_criticite = generer_matrice_criticite(cartographie, campagnes[0])
-            matrice_priorisation = generer_matrice_priorisation(cartographie, campagnes[0])
+            # les matrices se dessinent à partir des évaluations de la campagne la plus récente
+            from utils import generer_matrice_risques
+            evals_matrice = [e for r in risques for e in (getattr(r, 'evaluations', None) or [])
+                             if e.campagne_id == campagnes[0].id]
+            if evals_matrice:
+                matrice_classique = generer_matrice_risques(evals_matrice, 'classique')
+                matrice_criticite = generer_matrice_risques(evals_matrice, 'criticite')
+                matrice_priorisation = generer_matrice_risques(evals_matrice, 'priorisation')
             _journal("✅ Matrices générées avec succès")
         except ImportError as e:
             _journal(f"⚠️ Fonction de matrice non trouvée: {e}")

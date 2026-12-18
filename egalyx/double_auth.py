@@ -6,7 +6,9 @@ egalyx/double_auth.py — double authentification (TOTP, RFC 6238) et page « S�
   (seule leur empreinte est conservée).
 - Après chaque connexion (mot de passe, cookie « se souvenir », SSO), un code est exigé
   avant tout accès ; 5 erreurs => déconnexion.
-- Administrateurs : 2FA obligatoire (EGALYX_2FA_OBLIGATOIRE_ADMINS=0 pour désactiver).
+- Administrateurs et gestionnaires d'utilisateurs : 2FA obligatoire (EGALYX_2FA_OBLIGATOIRE_ADMINS=0 pour désactiver).
+- Les autres utilisateurs : obligatoire si l'organisation l'exige (page « Double authentification de l'organisation »,
+  accessible à l'administrateur du client et au super admin), facultative sinon (page « Sécurité du compte »).
 - Un administrateur peut réinitialiser la 2FA d'un utilisateur de son organisation
   (téléphone perdu) ; l'utilisateur la réactive à sa connexion suivante.
 """
@@ -77,7 +79,13 @@ def obligatoire_pour(u):
         return True
     if os.environ.get('EGALYX_2FA_OBLIGATOIRE_ADMINS', '1') != '1':
         return False
-    return est_admin_client(u)
+    return est_admin_client(u) or est_gestionnaire(u)
+
+
+def est_gestionnaire(u):
+    """Gestionnaire d'utilisateurs : il crée et modifie des comptes, il est donc traité comme un administrateur."""
+    return bool(getattr(u, 'is_authenticated', True)) and getattr(u, 'role', None) != 'super_admin' \
+        and bool(getattr(u, 'can_manage_users', False))
 
 
 def _secret(u):
@@ -150,7 +158,8 @@ def garde_double_auth():
             return jsonify({'erreur': 'double_authentification_a_activer'}), 403
         flash("Votre organisation exige la double authentification. Activez-la pour continuer : cela prend 2 minutes."
               if reglage_organisation(getattr(current_user, 'client_id', None)) else
-              "Votre rôle d'administrateur exige la double authentification. Activez-la pour continuer.", 'warning')
+              "Votre rôle (administration ou gestion des utilisateurs) exige la double authentification. "
+              "Activez-la pour continuer : cela prend 2 minutes.", 'warning')
         return redirect(url_for('securite_compte.activer'))
     return None
 
@@ -272,7 +281,7 @@ def desactiver():
     from models import db
     u = current_user
     if obligatoire_pour(u):
-        flash('La double authentification est obligatoire pour les administrateurs.', 'warning')
+        flash('La double authentification est obligatoire pour les administrateurs et les gestionnaires d\'utilisateurs.', 'warning')
         return redirect(url_for('.index'))
     if not u.check_password(request.form.get('mot_de_passe') or '') or verifier_code(u, request.form.get('code')) is None:
         flash('Mot de passe ou code incorrect.', 'danger')
@@ -342,7 +351,7 @@ def organisation():
         db.session.commit()
         flash('Double authentification obligatoire pour tous les utilisateurs : à leur prochaine connexion, chacun '
               'sera guidé pour l\'activer.' if sec['2fa_tous'] else
-              'Double authentification : obligatoire pour les administrateurs seulement.', 'success')
+              'Double authentification : obligatoire pour les administrateurs et les gestionnaires seulement.', 'success')
         return redirect(url_for('.organisation', client_id=cid if est_super_admin() else None))
     users = User.query.filter_by(client_id=cid).order_by(User.is_active.desc(), User.username).all()
     actifs = [u for u in users if u.is_active]

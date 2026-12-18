@@ -33275,7 +33275,7 @@ def nouveau_kri(risque_id):
                 seuil_critique=float(request.form.get('seuil_critique', 0)) if request.form.get('seuil_critique') else None,
                 sens_evaluation_seuil=request.form.get('sens_evaluation_seuil', 'superieur'),
                 frequence_mesure=request.form.get('frequence_mesure'),
-                responsable_mesure_id=request.form.get('responsable_mesure_id'),
+                responsable_mesure_id=request.form.get('responsable_mesure_id', type=int),   # vide → None (pas '')
                 categorie=request.form.get('categorie'),
                 source_donnees=request.form.get('source_donnees'),
                 notes_internes=request.form.get('notes_internes'),
@@ -44773,108 +44773,58 @@ def admin_directions():
                          taux_encadrement=taux_encadrement,
                          directions_archivees=directions_archivees)
 
-@app.route('/admin/direction/<int:direction_id>/supprimer', methods=['DELETE'])
+@app.route('/admin/direction/<int:direction_id>/supprimer', methods=['DELETE', 'POST'])
 @login_required
 def supprimer_direction(direction_id):
-    """Supprimer une direction et ses services (soft delete)"""
-    # Vérifier la permission de gérer les départements
+    """Supprimer définitivement une direction (et ses services) si plus rien ne l'utilise ; sinon, dire pourquoi."""
     if not current_user.has_permission('can_manage_departments'):
         return jsonify({'success': False, 'error': 'Permission non autorisée'}), 403
-    
     direction = Direction.query.get_or_404(direction_id)
-    
-    # Vérifier l'accès au client
     if not check_client_access(direction):
         return jsonify({'success': False, 'error': 'Accès non autorisé à cette direction'}), 403
-    
+    from egalyx import suppression
     try:
-        # 🔴 CORRECTION: Utiliser ProcessusActivite au lieu de Processus
-        has_cartographies = Cartographie.query.filter_by(direction_id=direction_id, is_archived=False).count() > 0
-        has_processus = ProcessusActivite.query.filter_by(direction_id=direction_id, is_archived=False).count() > 0
-        
-        if has_cartographies or has_processus:
-            return jsonify({
-                'success': False, 
-                'error': f'Cette direction est utilisée dans {has_cartographies} cartographie(s) et {has_processus} processus. Archivez-la au lieu de la supprimer.'
-            }), 400
-        
-        # Soft delete des services associés
-        services = Service.query.filter_by(direction_id=direction_id).all()
-        for service in services:
-            service.is_active = False
-            service.is_archived = True
-            service.archived_at = datetime.utcnow()
-            service.archived_by = current_user.id
-        
-        # Soft delete de la direction
-        direction.is_active = False
-        direction.is_archived = True
-        direction.archived_at = datetime.utcnow()
-        direction.archived_by = current_user.id
-        
-        # Journaliser l'action
-        log_activity(current_user.id, 'suppression_direction',
-                    f"Suppression direction {direction.nom}",
-                    'direction', direction.id)
-        
+        nom = direction.nom
+        ok, message = suppression.supprimer_direction(db, direction)
+        if not ok:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': message, 'peut_archiver': not direction.is_archived}), 409
         db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Direction "{direction.nom}" supprimée avec succès'
-        })
-        
+        log_activity(current_user.id, 'suppression_direction', f"Suppression définitive de la direction {nom}",
+                     'direction', direction_id)
+        return jsonify({'success': True, 'message': message})
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
+        _journal(f"❌ Suppression direction {direction_id}: {e}")
+        return jsonify({'success': False, 'error': "La direction n'a pas pu être supprimée : elle est sans doute encore "
+                                                   "utilisée quelque part. Archivez-la à la place."}), 500
 
 
-@app.route('/admin/service/<int:service_id>/supprimer', methods=['DELETE'])
+@app.route('/admin/service/<int:service_id>/supprimer', methods=['DELETE', 'POST'])
 @login_required
 def supprimer_service(service_id):
-    """Supprimer un service (soft delete)"""
-    # Vérifier la permission de gérer les départements
+    """Supprimer définitivement un service si plus rien ne l'utilise ; sinon, dire pourquoi."""
     if not current_user.has_permission('can_manage_departments'):
         return jsonify({'success': False, 'error': 'Permission non autorisée'}), 403
-    
     service = Service.query.get_or_404(service_id)
-    
-    # Vérifier l'accès au client
     if not check_client_access(service):
         return jsonify({'success': False, 'error': 'Accès non autorisé à ce service'}), 403
-    
+    from egalyx import suppression
     try:
-        # 🔴 CORRECTION: Utiliser ProcessusActivite au lieu de Processus
-        has_cartographies = Cartographie.query.filter_by(service_id=service_id, is_archived=False).count() > 0
-        has_processus = ProcessusActivite.query.filter_by(service_id=service_id, is_archived=False).count() > 0
-        
-        if has_cartographies or has_processus:
-            return jsonify({
-                'success': False, 
-                'error': f'Ce service est utilisé dans {has_cartographies} cartographie(s) et {has_processus} processus. Archivez-le au lieu de le supprimer.'
-            }), 400
-        
-        # Soft delete du service
-        service.is_active = False
-        service.is_archived = True
-        service.archived_at = datetime.utcnow()
-        service.archived_by = current_user.id
-        
-        # Journaliser l'action
-        log_activity(current_user.id, 'suppression_service',
-                    f"Suppression service {service.nom}",
-                    'service', service.id)
-        
+        nom = service.nom
+        ok, message = suppression.supprimer_service(db, service)
+        if not ok:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': message}), 409
         db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Service "{service.nom}" supprimé avec succès'
-        })
-        
+        log_activity(current_user.id, 'suppression_service', f"Suppression définitive du service {nom}",
+                     'service', service_id)
+        return jsonify({'success': True, 'message': message})
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
+        _journal(f"❌ Suppression service {service_id}: {e}")
+        return jsonify({'success': False, 'error': "Le service n'a pas pu être supprimé : il est sans doute encore "
+                                                   "utilisé quelque part. Archivez-le à la place."}), 500
 
 
 # ============================================
@@ -46592,80 +46542,31 @@ def modifier_direction(direction_id):
 @app.route('/rapports')
 @login_required
 def rapports():
-    """Rapports : indicateurs calculés sur les données du client connecté (super admin : tous)."""
-    from collections import Counter
-    aujourd_hui = _aujourdhui()
-    risques = get_client_filter(Risque).filter_by(is_archived=False).all()
-    ids = [r.id for r in risques]
-    derniere = {}
-    if ids:
-        for e in EvaluationRisque.query.filter(EvaluationRisque.risque_id.in_(ids))\
-                .order_by(EvaluationRisque.created_at.asc()).all():
-            derniere[e.risque_id] = e
-    cot = {rid: cotation_regle.depuis_evaluation(e) for rid, e in derniere.items()}
+    """Rapports et analyses : tous les modules accessibles, chiffres calculés, exports PDF et Excel (egalyx/rapports_analyses.py)."""
+    from egalyx import rapports_analyses as ra
+    from egalyx.commun import client_id_courant
 
-    kris = get_client_filter(KRI).all()
-    processus = get_client_filter(Processus).all()
-    risques_par_categorie = Counter((r.categorie or 'Non classé') for r in risques).most_common()
-    il_y_a_30j = datetime.now() - timedelta(days=30)
-    evaluations_recentes = EvaluationRisque.query.filter(
-        EvaluationRisque.risque_id.in_(ids or [-1]), EvaluationRisque.created_at >= il_y_a_30j).count()
+    cid = client_id_courant()
 
-    # Risques élevés et critiques (niveau NET, règle unique)
-    top_risques = []
-    for r in risques:
-        c = cot.get(r.id)
-        if c and c['evalue'] and c['niveau_net'] in ('Élevé', 'Critique'):
-            top_risques.append({'reference': r.reference, 'intitule': r.intitule, 'score': c['score_net'],
-                                'cartographie_nom': r.cartographie.nom if r.cartographie else '—'})
-    top_risques = sorted(top_risques, key=lambda x: x['score'] or 0, reverse=True)[:5]
+    def filtre(modele):
+        q = get_client_filter(modele)
+        if current_user.role == 'super_admin' and cid and hasattr(modele, 'client_id'):
+            q = q.filter_by(client_id=cid)          # super admin qui consulte une organisation : ses données seulement
+        return q
 
-    # Par direction
-    par_direction = {}
-    for r in risques:
-        nom = getattr(r, 'direction_nom', None) or 'Sans direction'
-        d = par_direction.setdefault(nom, {'nom': nom, 'nb_risques': 0, 'scores': [], 'nb_critiques': 0})
-        d['nb_risques'] += 1
-        c = cot.get(r.id)
-        if c and c['evalue']:
-            d['scores'].append(c['score_net'] or 0)
-            d['nb_critiques'] += 1 if c['niveau_net'] == 'Critique' else 0
-    stats_directions = []
-    for d in par_direction.values():
-        d['moyenne_score'] = round(sum(d['scores']) / len(d['scores']), 1) if d['scores'] else 0
-        stats_directions.append(d)
-    stats_directions.sort(key=lambda d: (d['nb_critiques'], d['moyenne_score']), reverse=True)
-
-    # Indicateurs (calculés, plus aucune valeur écrite en dur)
-    risques_avec_kri = {k.risque_id for k in kris if getattr(k, 'risque_id', None)}
-    taux_couverture_kri = round(100 * len(risques_avec_kri & set(ids)) / len(ids)) if ids else 0
-    delais = [(e.date_confirmation - e.date_pre_evaluation).days for e in derniere.values()
-              if e.date_confirmation and e.date_pre_evaluation and e.date_confirmation >= e.date_pre_evaluation]
-    delai_moyen_evaluation = round(sum(delais) / len(delais)) if delais else None
-    actions_retardees = 0
-    for p in get_client_filter(PlanAction).filter(PlanAction.is_archived == False,  # noqa: E712
-                                                   PlanAction.statut.notin_(['termine', 'annule'])).all():
-        fin = p.date_fin_prevue.date() if hasattr(p.date_fin_prevue, 'hour') else p.date_fin_prevue
-        if fin and fin < aujourd_hui:
-            actions_retardees += 1
-    taux_processus_documentes = (round(100 * sum(1 for p in processus if p.etapes_associees) / len(processus))
-                                 if processus else 0)
-
-    matrice_consolidee = generer_matrice_risques(list(derniere.values())) if derniere else None
-
-    return render_template('rapports/index.html',
-                           total_risques=len(risques),
-                           total_kri=len(kris),
-                           total_processus=len(processus),
-                           risques_par_categorie=risques_par_categorie,
-                           evaluations_recentes=evaluations_recentes,
-                           top_risques=top_risques,
-                           matrice_consolidee=matrice_consolidee,
-                           stats_directions=stats_directions,
-                           taux_couverture_kri=taux_couverture_kri,
-                           delai_moyen_evaluation=delai_moyen_evaluation,
-                           actions_retardees=actions_retardees,
-                           taux_processus_documentes=taux_processus_documentes)
+    rapport = ra.collecter(current_user, filtre, _aujourdhui())
+    client = Client.query.get(cid) if cid else None
+    organisation = getattr(client, 'nom', None) or getattr(client, 'name', None) or ''
+    fmt = request.args.get('format')
+    nom = f"rapport_analyses_{datetime.now():%Y%m%d}"
+    if fmt == 'xlsx':
+        return Response(ra.excel(rapport, organisation),
+                        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        headers={'Content-Disposition': f'attachment; filename={nom}.xlsx'})
+    if fmt == 'pdf':
+        return Response(ra.pdf(rapport, organisation), mimetype='application/pdf',
+                        headers={'Content-Disposition': f'attachment; filename={nom}.pdf'})
+    return render_template('rapports/index.html', rapport=rapport, organisation=organisation)
 
 
 
@@ -72186,7 +72087,14 @@ def super_admin_generateur_conventions():
     return render_template('super_admin/generateur_conventions.html')
 @app.route('/sitemap.xml')
 def sitemap():
-    """Sitemap principal - version tranquille"""
+    """Plan du site : toutes les pages clés (egalyx/seo_pages + les 30 pages « logiciel »).
+    Le blog y ajoute ensuite ses articles (egalyx/blog.py). L'ancienne liste figée ci-dessous ne sert plus
+    qu'en secours si le module SEO ne peut pas être chargé."""
+    try:
+        from egalyx.seo import sitemap_base
+        return sitemap_base()
+    except Exception:  # noqa: BLE001
+        app.logger.exception('sitemap : module SEO indisponible, liste de secours')
     today = _aujourdhui().isoformat()
     
     # Liste des URLs à indexer

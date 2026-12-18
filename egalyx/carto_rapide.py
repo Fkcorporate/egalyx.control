@@ -25,7 +25,7 @@ from flask import abort, current_app, flash, redirect, render_template, request,
 from flask_login import current_user, login_required
 
 journal = logging.getLogger('egalyx.carto_rapide')
-VERSION = 'm2'                      # m2 : ignore les images vides que m1 a pu mettre en cache
+VERSION = 'm3'                      # m3 : nouveau dessin des matrices (les anciennes images en cache sont redessinées)
 TYPES = ('classique', 'criticite', 'priorisation', 'surbrillance')
 # matplotlib (pyplot) n'est pas utilisable par plusieurs fils d'exécution en même temps : le navigateur demande les
 # 4 matrices en parallèle, on les dessine donc une par une (sinon images vides).

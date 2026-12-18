@@ -4652,3 +4652,27 @@ def exporter_campagne_excel(campagne_id):
     except Exception as e:
         _journal(f"❌ Erreur export Excel: {e}")
         return None
+
+
+# ============================================================================
+# Matrices des risques — dessin lisible (egalyx/matrices_dessin.py).
+# Remplace les quatre fonctions ci-dessus ; mêmes paramètres, même sortie (PNG en base64).
+# ============================================================================
+def generer_matrice_classique_propre(evaluations):
+    from egalyx.matrices_dessin import heatmap
+    return heatmap(evaluations, 'classique')
+
+
+def generer_matrice_criticite_propre(evaluations):
+    from egalyx.matrices_dessin import heatmap
+    return heatmap(evaluations, 'criticite')
+
+
+def generer_matrice_priorisation_propre(evaluations):
+    from egalyx.matrices_dessin import priorisation
+    return priorisation(evaluations)
+
+
+def generer_matrice_risque_specifique(evaluations, risque_surbrillance=None):
+    from egalyx.matrices_dessin import heatmap
+    return heatmap(evaluations, 'surbrillance' if risque_surbrillance is not None else 'classique', risque_surbrillance)
