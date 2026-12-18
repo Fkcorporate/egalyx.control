@@ -951,10 +951,10 @@
                                             <button class="btn btn-soft-primary btn-sm" onclick="editService({{ service.id }})" title="Modifier">
                                                 <i class="fas fa-edit"></i>
                                             </button>
-                                            <button class="btn btn-soft-info btn-sm" onclick="voirEquipe({{ service.id }}, '{{ service.nom }}')" title="Voir équipe">
+                                            <button class="btn btn-soft-info btn-sm" onclick='voirEquipe({{ service.id }}, {{ service.nom|tojson }})' title="Voir équipe">
                                                 <i class="fas fa-users"></i>
                                             </button>
-                                            <button class="btn btn-soft-danger btn-sm" onclick="confirmDeleteService({{ service.id }}, '{{ service.nom }}')" title="Supprimer">
+                                            <button class="btn btn-soft-danger btn-sm" onclick='confirmDeleteService({{ service.id }}, {{ service.nom|tojson }})' title="Supprimer">
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                         </div>
@@ -982,10 +982,10 @@
                         <a href="{{ url_for('nouveau_service', direction_id=direction.id) }}" class="btn btn-soft-success btn-sm">
                             <i class="fas fa-plus-circle me-1"></i>Service
                         </a>
-                        <button class="btn btn-soft-warning btn-sm" onclick="archiveDirection({{ direction.id }}, '{{ direction.nom }}')">
+                        <button class="btn btn-soft-warning btn-sm" onclick='archiveDirection({{ direction.id }}, {{ direction.nom|tojson }})'>
                             <i class="fas fa-archive me-1"></i>
                         </button>
-                        <button class="btn btn-soft-danger btn-sm" onclick="confirmDeleteDirection({{ direction.id }}, '{{ direction.nom }}')">
+                        <button class="btn btn-soft-danger btn-sm" onclick='confirmDeleteDirection({{ direction.id }}, {{ direction.nom|tojson }})'>
                             <i class="fas fa-trash me-1"></i>
                         </button>
                     </div>
@@ -1140,46 +1140,67 @@ function editService(serviceId) {
     window.location.href = `/admin/service/${serviceId}/modifier`;
 }
 
+// Réponse du serveur lue sans planter, même si ce n'est pas du JSON (session expirée, erreur serveur…)
+function lireReponse(response) {
+    return response.text().then(texte => {
+        try { return JSON.parse(texte); }
+        catch (e) {
+            return {success: false, error: response.status === 403 || response.status === 401
+                ? "Action non autorisée ou session expirée : rechargez la page et reconnectez-vous."
+                : "Le serveur n'a pas pu traiter la demande (erreur " + response.status + ")."};
+        }
+    });
+}
+
 function confirmDeleteDirection(directionId, directionName) {
-    if (confirm(`Supprimer la direction "${directionName}" ?`)) {
-        fetch(`/admin/direction/${directionId}/supprimer`, {
-            method: 'DELETE',
-            headers: {
-                'X-CSRFToken': '{{ csrf_token() }}',
-                'Content-Type': 'application/json'
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                showNotification('success', data.message);
-                setTimeout(() => location.reload(), 1000);
-            } else {
-                showNotification('error', data.error);
-            }
-        });
-    }
+    if (!confirm(`Supprimer définitivement la direction « ${directionName} » et ses services ?\n\nC'est possible seulement si elle n'est plus utilisée (cartographies, processus, utilisateurs…). Sinon, archivez-la.`)) return;
+    fetch(`/admin/direction/${directionId}/supprimer`, {
+        method: 'DELETE',
+        headers: {'X-CSRFToken': '{{ csrf_token() }}', 'Content-Type': 'application/json'}
+    })
+    .then(lireReponse)
+    .then(data => {
+        if (data.success) {
+            showNotification('success', data.message);
+            setTimeout(() => location.reload(), 1200);
+        } else if (data.peut_archiver && confirm(data.error + "\n\nVoulez-vous l'archiver maintenant ?")) {
+            archiverDirectionSansQuestion(directionId);
+        } else if (!data.peut_archiver) {
+            showNotification('error', data.error, 9000);
+        }
+    })
+    .catch(() => showNotification('error', 'Connexion impossible avec le serveur. Réessayez.'));
 }
 
 function confirmDeleteService(serviceId, serviceName) {
-    if (confirm(`Supprimer le service "${serviceName}" ?`)) {
-        fetch(`/admin/service/${serviceId}/supprimer`, {
-            method: 'DELETE',
-            headers: {
-                'X-CSRFToken': '{{ csrf_token() }}',
-                'Content-Type': 'application/json'
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                showNotification('success', data.message);
-                setTimeout(() => location.reload(), 1000);
-            } else {
-                showNotification('error', data.error);
-            }
-        });
-    }
+    if (!confirm(`Supprimer définitivement le service « ${serviceName} » ?\n\nC'est possible seulement s'il n'est plus utilisé.`)) return;
+    fetch(`/admin/service/${serviceId}/supprimer`, {
+        method: 'DELETE',
+        headers: {'X-CSRFToken': '{{ csrf_token() }}', 'Content-Type': 'application/json'}
+    })
+    .then(lireReponse)
+    .then(data => {
+        if (data.success) {
+            showNotification('success', data.message);
+            setTimeout(() => location.reload(), 1200);
+        } else {
+            showNotification('error', data.error, 9000);
+        }
+    })
+    .catch(() => showNotification('error', 'Connexion impossible avec le serveur. Réessayez.'));
+}
+
+function archiverDirectionSansQuestion(directionId) {
+    fetch(`/admin/direction/${directionId}/archiver`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token() }}', 'Content-Type': 'application/json'}
+    })
+    .then(lireReponse)
+    .then(data => {
+        showNotification(data.success ? 'success' : 'error', data.success ? data.message : data.error);
+        if (data.success) setTimeout(() => location.reload(), 1200);
+    })
+    .catch(() => showNotification('error', 'Connexion impossible avec le serveur. Réessayez.'));
 }
 
 function archiveDirection(directionId, directionName) {
@@ -1191,7 +1212,7 @@ function archiveDirection(directionId, directionName) {
                 'Content-Type': 'application/json'
             }
         })
-        .then(response => response.json())
+        .then(lireReponse)
         .then(data => {
             if (data.success) {
                 showNotification('success', data.message);
@@ -1203,9 +1224,13 @@ function archiveDirection(directionId, directionName) {
     }
 }
 
-function showNotification(type, message) {
+function showNotification(type, message, duree) {
+    const couleur = {error: 'danger', erreur: 'danger'}[type] || type;
+    duree = duree || 3500;
     const toast = document.createElement('div');
-    toast.className = `toast align-items-center text-white bg-${type} border-0 position-fixed top-0 end-0 m-3`;
+    toast.className = `toast align-items-center text-white bg-${couleur} border-0 position-fixed top-0 end-0 m-3`;
+    toast.style.zIndex = 2000;
+    toast.style.maxWidth = '460px';
     toast.setAttribute('role', 'alert');
     toast.innerHTML = `
         <div class="d-flex">
@@ -1217,8 +1242,8 @@ function showNotification(type, message) {
         </div>
     `;
     document.body.appendChild(toast);
-    new bootstrap.Toast(toast, { delay: 3000 }).show();
-    setTimeout(() => toast.remove(), 3500);
+    new bootstrap.Toast(toast, { delay: duree }).show();
+    setTimeout(() => toast.remove(), duree + 500);
 }
 
 document.getElementById('searchDirection')?.addEventListener('keypress', function(e) {

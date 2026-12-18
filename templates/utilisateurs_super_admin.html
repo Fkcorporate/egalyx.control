@@ -1,0 +1,460 @@
+{% extends "base.html" %}
+
+{% block title %}Super Admin - Gestion des Utilisateurs{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1 class="h3 mb-0">
+                <i class="fas fa-users-cog me-2"></i> Super Admin - Gestion des Utilisateurs
+            </h1>
+            <p class="text-muted mb-0">
+                <i class="fas fa-crown me-1"></i> Vue globale de tous les utilisateurs sur l'ensemble des clients
+            </p>
+        </div>
+        <div class="col-auto">
+            <span class="badge bg-warning text-dark px-3 py-2">
+                <i class="fas fa-eye me-1"></i> Vue Super Admin
+            </span>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="fk-card">
+                <div class="fk-card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-filter me-2"></i> Filtres par Client
+                    </h5>
+                </div>
+                <div class="fk-card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Client</label>
+                            <select class="form-control fk-form-control" id="filterClient">
+                                <option value="">Tous les clients</option>
+                                {% for client in clients %}
+                                <option value="{{ client.id }}">{{ client.nom }} ({{ client.reference }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Rôle</label>
+                            <select class="form-control fk-form-control" id="filterRole">
+                                <option value="">Tous les rôles</option>
+                                <option value="super_admin">Super Admin</option>
+                                <option value="admin">Admin Client</option>
+                                <option value="manager">Manager</option>
+                                <option value="auditeur">Auditeur</option>
+                                <option value="utilisateur">Utilisateur</option>
+                                <option value="consultant">Consultant</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="fk-card">
+                <div class="fk-card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-chart-pie me-2"></i> Statistiques Globales
+                    </h5>
+                </div>
+                <div class="fk-card-body">
+                    <div class="row text-center">
+                        <div class="col-4">
+                            <div class="h4 mb-0 text-primary">{{ total_users }}</div>
+                            <small class="text-muted">Total Utilisateurs</small>
+                        </div>
+                        <div class="col-4">
+                            <div class="h4 mb-0 text-success">{{ active_users }}</div>
+                            <small class="text-muted">Utilisateurs Actifs</small>
+                        </div>
+                        <div class="col-4">
+                            <div class="h4 mb-0 text-info">{{ total_clients }}</div>
+                            <small class="text-muted">Clients</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="fk-card">
+        <div class="fk-card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">
+                <i class="fas fa-users me-2"></i> Liste de tous les utilisateurs
+            </h5>
+            <div>
+                <a href="{{ url_for('super_admin_nouveau_client') }}" class="fk-btn fk-btn-outline me-2">
+                    <i class="fas fa-plus-circle me-2"></i> Nouveau Client
+                </a>
+                <button class="fk-btn fk-btn-primary" id="exportUsers">
+                    <i class="fas fa-file-export me-2"></i> Exporter
+                </button>
+            </div>
+        </div>
+        
+        <div class="fk-card-body">
+            <div class="table-responsive">
+                <table class="table fk-table data-table" id="usersTable">
+                    <thead>
+                        <tr>
+                            <th>Utilisateur</th>
+                            <th>Email</th>
+                            <th>Rôle</th>
+                            <th>Client</th>
+                            <th>Département</th>
+                            <th>Statut</th>
+                            <th>Création</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for user in users %}
+                        <tr data-client-id="{{ user.client_id }}" data-role="{{ user.role }}">
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <div class="avatar-placeholder me-2">
+                                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" 
+                                             style="width: 32px; height: 32px; font-weight: bold;">
+                                            {{ user.username[:1].upper() }}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <strong>{{ user.username }}</strong>
+                                        {% if user.is_client_admin %}
+                                        <span class="badge bg-info ms-1">Admin Client</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>{{ user.email }}</td>
+                            <td>
+                                {% set role_badges = {
+                                    'super_admin': 'danger',
+                                    'admin': 'primary',
+                                    'manager': 'success',
+                                    'auditeur': 'warning',
+                                    'utilisateur': 'secondary',
+                                    'consultant': 'info'
+                                } %}
+                                <span class="badge bg-{{ role_badges.get(user.role, 'secondary') }}">
+                                    {{ user.get_role_display_name() }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if user.client %}
+                                <span class="badge bg-dark">
+                                    <i class="fas fa-building me-1"></i>
+                                    {{ user.client.nom }}
+                                </span>
+                                {% else %}
+                                <span class="text-muted">Sans client</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ user.department or '-' }}</td>
+                            <td>
+                                {% if user.is_active %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-circle me-1"></i> Actif
+                                </span>
+                                {% if user.totp_actif %}<span class="badge bg-dark ms-1" title="Double authentification activée"><i class="fas fa-mobile-alt me-1"></i>2FA</span>{% endif %}
+                                {% else %}
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-times-circle me-1"></i> Inactif
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <small>{{ user.created_at.strftime('%d/%m/%Y') }}</small>
+                            </td>
+                            <td>
+                                {% if user.id != current_user.id %}
+                                <div class="btn-group btn-group-sm">
+                                    {% if user.role != 'super_admin' %}
+                                    <button class="btn btn-outline-primary" onclick="viewUser({{ user.id }})" title="Voir les détails">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button class="btn btn-outline-warning" onclick="editUser({{ user.id }})" title="Modifier">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    {% if user.totp_actif %}
+                                    <button type="submit" form="f2fa{{ user.id }}" class="btn btn-outline-dark"
+                                            title="Réinitialiser la double authentification (téléphone perdu ou changé)"
+                                            onclick="return confirm('Réinitialiser la double authentification de {{ user.username }} ?\n\nSon application (FreeOTP, Google Authenticator…) ne sera plus demandée : à sa prochaine connexion, il la réactivera avec son propre téléphone.');">
+                                        <i class="fas fa-mobile-alt"></i>
+                                    </button>
+                                    {% endif %}
+                                    {% if user.role != 'admin' %}
+                                    <button class="btn btn-outline-danger" onclick="deleteUser({{ user.id }}, {{ user.username|tojson|forceescape }})" title="Supprimer">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                    {% endif %}
+                                    {% else %}
+                                    <span class="text-muted">Super Admin</span>
+                                    {% endif %}
+                                </div>
+                                {% else %}
+                                <span class="text-muted">Vous</span>
+                                {% endif %}
+                                {% if user.totp_actif and user.id != current_user.id %}<form id="f2fa{{ user.id }}" method="post" action="{{ url_for('securite_compte.reinitialiser', user_id=user.id) }}" class="d-none"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-4">
+            <div class="fk-card">
+                <div class="fk-card-body text-center">
+                    <h3 class="text-primary">{{ super_admin_count }}</h3>
+                    <p class="text-muted mb-0">Super Admins</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="fk-card">
+                <div class="fk-card-body text-center">
+                    <h3 class="text-success">{{ client_admin_count }}</h3>
+                    <p class="text-muted mb-0">Admins Client</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="fk-card">
+                <div class="fk-card-body text-center">
+                    <h3 class="text-info">{{ regular_user_count }}</h3>
+                    <p class="text-muted mb-0">Utilisateurs Standards</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="userModalTitle">Détails de l'utilisateur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="userModalBody">
+                
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // ✅ CORRECTION : Détruire l'instance DataTables existante avant de recréer
+    if ($.fn.DataTable.isDataTable('#usersTable')) {
+        $('#usersTable').DataTable().destroy();
+    }
+    
+    // ✅ Initialiser DataTables proprement
+    const table = $('#usersTable').DataTable({
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/fr-FR.json'
+        },
+        pageLength: 25,
+        order: [[0, 'asc']],
+        columnDefs: [
+            { orderable: false, targets: -1 } // Dernière colonne non triable
+        ],
+        initComplete: function() {
+            console.log('✅ DataTables initialisé avec succès');
+        }
+    });
+    
+    // Filtrage par client
+    $('#filterClient').on('change', function() {
+        table.column(3).search(this.value).draw();
+    });
+    
+    // Filtrage par rôle
+    $('#filterRole').on('change', function() {
+        table.column(2).search(this.value).draw();
+    });
+    
+    // Export des utilisateurs
+    $('#exportUsers').on('click', function() {
+        window.location.href = '/api/export/users/csv';
+    });
+});
+
+// Fonction pour voir les détails d'un utilisateur
+function viewUser(userId) {
+    fetch(`/api/super-admin/user/${userId}/details`)
+        .then(response => response.json())
+        .then(data => {
+            $('#userModalTitle').text(`Détails: ${data.username}`);
+            $('#userModalBody').html(`
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="text-center mb-4">
+                            <div class="avatar-large mb-3">
+                                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mx-auto" 
+                                     style="width: 80px; height: 80px; font-size: 2rem; font-weight: bold;">
+                                    ${data.username.charAt(0).toUpperCase()}
+                                </div>
+                            </div>
+                            <h5>${data.username}</h5>
+                            <span class="badge bg-${data.is_active ? 'success' : 'danger'}">
+                                ${data.is_active ? 'ACTIF' : 'INACTIF'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <table class="table table-sm">
+                            <tr>
+                                <th width="40%">Email :</th>
+                                <td>${data.email}</td>
+                            </tr>
+                            <tr>
+                                <th>Rôle :</th>
+                                <td>
+                                    <span class="badge bg-${data.role_color}">
+                                        ${data.role_display}
+                                    </span>
+                                    ${data.is_client_admin ? '<span class="badge bg-info ms-2">Admin Client</span>' : ''}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Client :</th>
+                                <td>
+                                    ${data.client ? 
+                                        `<span class="badge bg-dark">
+                                            <i class="fas fa-building me-1"></i>
+                                            ${data.client.nom} (${data.client.reference})
+                                        </span>` : 
+                                        '<span class="text-muted">Sans client</span>'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Département :</th>
+                                <td>${data.department || '-'}</td>
+                            </tr>
+                            <tr>
+                                <th>Créé le :</th>
+                                <td>${new Date(data.created_at).toLocaleDateString('fr-FR')}</td>
+                            </tr>
+                            <tr>
+                                <th>Dernière connexion :</th>
+                                <td>${data.last_login ? new Date(data.last_login).toLocaleString('fr-FR') : 'Jamais'}</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                
+                ${data.permissions ? `
+                <div class="mt-4">
+                    <h6>Permissions</h6>
+                    <div class="row">
+                        ${Object.entries(data.permissions).map(([key, value]) => `
+                            <div class="col-md-6 mb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" ${value ? 'checked' : ''} disabled>
+                                    <label class="form-check-label small">
+                                        ${key.replace('can_', '').replace('_', ' ').toUpperCase()}
+                                    </label>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                ` : ''}
+            `);
+            new bootstrap.Modal(document.getElementById('userModal')).show();
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+            alert('Erreur lors du chargement des détails');
+        });
+}
+
+// Fonction pour éditer un utilisateur
+function editUser(userId) {
+    window.location.href = `/super-admin/user/${userId}/edit`;
+}
+
+// Fonction pour supprimer un utilisateur (CORRIGÉE)
+function deleteUser(userId, username) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer l'utilisateur "${username}" ?`)) {
+        return;
+    }
+    
+    // Désactiver le bouton pour éviter les clics multiples
+    const btn = event.target.closest('button');
+    const originalHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    
+    fetch(`/api/super-admin/user/${userId}/delete`, {
+        method: 'DELETE',
+        headers: {
+            'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('✅ Utilisateur supprimé avec succès', 'success');
+            setTimeout(() => {
+                location.reload();
+            }, 1000);
+        } else {
+            alert(data.message || 'Erreur lors de la suppression');
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    })
+    .catch(error => {
+        console.error('Erreur:', error);
+        alert('Erreur réseau lors de la suppression');
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+    });
+}
+
+// Fonction toast pour les notifications
+function showToast(message, type = 'success') {
+    const toastContainer = document.getElementById('toast-container') || createToastContainer();
+    const toast = document.createElement('div');
+    toast.className = `toast align-items-center text-bg-${type} border-0 show`;
+    toast.setAttribute('role', 'alert');
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-circle'} me-2"></i>
+                ${message}
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    `;
+    toastContainer.appendChild(toast);
+    setTimeout(() => {
+        toast.remove();
+    }, 3000);
+}
+
+function createToastContainer() {
+    const container = document.createElement('div');
+    container.id = 'toast-container';
+    container.className = 'toast-container position-fixed top-0 end-0 p-3';
+    container.style.zIndex = '9999';
+    document.body.appendChild(container);
+    return container;
+}
+</script>
+{% endblock %}
