@@ -392,8 +392,20 @@ def verifier_suppression():
     detail = ', '.join(f'{n} {lib}' for lib, n in usages[:8])
     conseil = ('Archivez-la plutôt (elle restera consultable), ou rattachez d’abord ces éléments ailleurs.'
                if niveau == 'Direction' else 'Rattachez d’abord ces éléments à une autre entité.')
-    return jsonify({'success': False, 'usages': [{'libelle': l, 'nombre': n} for l, n in usages],
+    peut_archiver = False
+    if niveau == 'Direction':                  # la page propose alors l'archivage en un clic
+        try:
+            d = db_session_get(niveau, ident)
+            peut_archiver = d is not None and not getattr(d, 'is_archived', False)
+        except Exception:  # noqa: BLE001
+            peut_archiver = False
+    return jsonify({'success': False, 'usages': [{'libelle': l, 'nombre': n} for l, n in usages], 'peut_archiver': peut_archiver,
                     'error': f'{nom} est encore utilisé{accord} : {detail}. {conseil}'}), 400
+
+
+def db_session_get(niveau, ident):
+    from models import db
+    return db.session.get(getattr(_m(), niveau), ident)
 
 
 # ======================================================================= départ d'un collaborateur
