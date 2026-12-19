@@ -24,7 +24,7 @@ PAR_SOURCE = 6
 PERMISSIONS = {
     'Risque': ('can_manage_risks', 'can_validate_risks', 'can_confirm_evaluations'),
     'Cartographie': ('can_manage_risks', 'can_validate_risks', 'can_confirm_evaluations'),
-    'Audit': ('can_manage_audit', 'can_manage_audit_program', 'can_view_reports'),
+    'Audit': ('can_manage_audit', 'can_manage_audit_program'),   # pas can_view_reports : séparation audit / contrôle interne
     "Plan d'action": ('can_manage_action_plans', 'can_view_action_plans'),
     'Incident': ('can_manage_incidents', 'can_view_incidents'),
     'Tiers': ('can_view_tiers', 'can_manage_tiers'),

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% set fr = budget_fr %}
+{% block title %}Performance des programmes{% endblock %}
+{% block styles %}{{ pg.styles() }}{% include "egalyx/_budget_styles.html" %}
+<style>
+  .bp .bp-diag { border-radius: 10px; padding: .55rem .8rem; font-size: .9rem; margin: .4rem 0 .8rem; border: 1px solid transparent; }
+  .bp .bp-diag.vert { background: #ECFDF3; border-color: #ABEFC6; color: #05603A; }
+  .bp .bp-diag.orange { background: #FFFAEB; border-color: #FEDF89; color: #93370D; }
+  .bp .bp-diag.rouge { background: #FEF3F2; border-color: #FECDCA; color: #912018; }
+  .bp .bp-diag.bleu { background: #EFF8FF; border-color: #B2DDFF; color: #194185; }
+  .bp .bp-diag.gris { background: #F8FAFC; border-color: #E2E8F0; color: #475467; }
+  .bp .bp-statut { font-size: .74rem; font-weight: 700; padding: .14rem .5rem; border-radius: 999px; white-space: nowrap; }
+  .bp .bp-statut.atteint { background: #DCFCE7; color: #166534; } .bp .bp-statut.partiel { background: #FEF3C7; color: #92400E; }
+  .bp .bp-statut.non_atteint { background: #FEE2E2; color: #991B1B; } .bp .bp-statut.non_renseigne { background: #F1F5F9; color: #475569; }
+  .bp .bp-prog { border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1rem; background: var(--bs-body-bg); scroll-margin-top: 4rem; }
+  .bp .bp-prog h2 { font-size: 1.05rem; font-weight: 700; margin: 0; }
+  .bp .bp-chiffres { display: flex; flex-wrap: wrap; gap: 1.4rem; margin: .6rem 0 .2rem; font-size: .85rem; color: var(--bs-secondary-color); }
+  .bp .bp-chiffres b { display: block; font-size: 1.25rem; color: var(--bs-body-color); font-variant-numeric: tabular-nums; }
+  .bp .bp-obj { font-weight: 650; font-size: .92rem; margin: .9rem 0 .35rem; }
+  .bp .bp-com { font-size: .8rem; color: var(--bs-secondary-color); margin-top: .15rem; }
+  .bp details summary { cursor: pointer; }
+  .bp .bp-graph { max-width: 640px; margin: 0 auto; }
+  @media print { .bp .no-print, .bp details { display: none !important; } .bp .bp-prog { break-inside: avoid; } }
+</style>{% endblock %}
+{% block content %}
+<div class="container-fluid bu bp" style="max-width: 1320px;">
+  {% call pg.entete('Performance des programmes', 'fa-bullseye', 'Exercice ' ~ exercice ~ ' · objectifs, indicateurs, réalisé — croisés avec l’exécution de la dépense', retour=url_for('budget.accueil'), libelle_retour='Contrôle budgétaire') %}
+    <form method="get" class="d-flex gap-2 no-print">
+      <label class="visually-hidden" for="exercice_choix">Exercice</label>
+      <select class="form-select form-select-sm" id="exercice_choix" name="exercice" onchange="this.form.submit()">
+        {% for e in exercices %}<option value="{{ e }}" {{ 'selected' if e == exercice }}>Exercice {{ e }}</option>{% endfor %}
+      </select>
+    </form>
+    <a class="btn btn-sm btn-primary no-print" href="{{ url_for('budget.performance_word', exercice=exercice) }}"><i class="fas fa-file-word me-1"></i>Rapport annuel (Word)</a>
+    <a class="btn btn-sm btn-outline-success no-print" href="{{ url_for('budget.performance_excel', exercice=exercice) }}"><i class="fas fa-file-excel me-1"></i>Excel</a>
+    <button class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
+  {% endcall %}
+
+  {% set T = tb.total %}
+  <div class="pg-kpis">
+    {{ pg.kpi('Programmes', T.programmes) }}
+    {{ pg.kpi('Indicateurs renseignés', T.renseignes ~ ' / ' ~ T.indicateurs) }}
+    {{ pg.kpi('Cibles atteintes', T.atteints ~ ' / ' ~ T.indicateurs, '#15803d' if T.atteints else none) }}
+    {{ pg.kpi('Taux d’atteinte moyen', (fr(T.perf, 1) ~ ' %') if T.perf is not none else '—') }}
+    {{ pg.kpi('Programmes à examiner', T.a_examiner, '#b91c1c' if T.a_examiner else '#15803d') }}
+  </div>
+  {% if tb.import %}<p class="small text-secondary mt-n2">Exécution financière : contrôle « <a href="{{ url_for('budget.resultat', imp_id=tb.import.id) }}">{{ tb.import.nom_fichier }}</a> » (extraction du {{ pg.date(tb.import.date_extraction) }}).</p>
+  {% else %}<div class="alert alert-light border small">Aucun contrôle budgétaire importé pour l’exercice {{ exercice }} : la lecture croisée avec l’exécution financière apparaîtra après l’import de l’export d’exécution.</div>{% endif %}
+
+  {% if tb.lignes|selectattr('perf', 'ne', none)|list %}
+  {% call pg.carte('Exécution financière × performance', 'Chaque point est un programme. En haut à droite : crédits consommés et objectifs atteints.') %}
+    <div class="bp-graph">{{ svg|safe }}</div>
+  {% endcall %}
+  {% endif %}
+
+  {% if not T.objectifs %}
+    {% call pg.carte('Commencer') %}
+      <p class="mb-2">Saisissez pour chaque programme ses objectifs et leurs indicateurs (valeur de référence, cible de l’exercice, réalisé) : la page calcule le taux d’atteinte et le croise avec l’exécution de la dépense.</p>
+      {% if gerer and exemple_possible %}
+      <form method="post" action="{{ url_for('budget.performance_exemple') }}" class="d-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-flask me-1"></i>Charger un exemple (programmes P01 à P03)</button>
+      </form>
+      {% endif %}
+    {% endcall %}
+  {% endif %}
+
+  {% for l in tb.lignes %}{% set p = l.programme %}
+  <section class="bp-prog" id="prog-{{ p.id }}">
+    <div class="d-flex justify-content-between flex-wrap gap-2 align-items-start">
+      <h2><span class="pg-ref">{{ p.code }}</span> {{ p.libelle }}</h2>
+      <span class="small text-secondary">{{ l.nb_atteints }} cible(s) atteinte(s) sur {{ l.nb_ind }}</span>
+    </div>
+    <div class="bp-chiffres">
+      <div>Crédits<b>{{ fr(l.credits) if l.credits else '—' }}</b></div>
+      <div>Exécution (payé)<b>{{ (fr(l.execution, 1) ~ ' %') if l.execution is not none else '—' }}</b></div>
+      <div>Taux d’atteinte<b>{{ (fr(l.perf, 1) ~ ' %') if l.perf is not none else '—' }}</b></div>
+      <div>Anomalies<b class="{{ 'bu-alerte' if l.anomalies }}">{{ l.anomalies if l.anomalies is not none else '—' }}</b></div>
+    </div>
+    <div class="bp-diag {{ l.ton }}"><i class="fas fa-lightbulb me-1"></i>{{ l.diagnostic }}</div>
+
+    {% for b in l.objectifs %}{% set o = b.objectif %}
+      <div class="bp-obj">{{ (o.numero ~ ' — ') if o.numero }}{{ o.libelle }}</div>
+      {% if b.indicateurs %}
+      <div class="table-responsive"><table class="pg-table">
+        <thead><tr><th>Indicateur</th><th class="pg-num">Référence</th><th class="pg-num">Cible {{ exercice }}</th><th class="pg-num">Réalisé</th><th>Atteinte</th>{% if gerer %}<th class="no-print"></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for x in b.indicateurs %}{% set i = x.ind %}
+          <tr><td>{{ (i.code ~ ' ') if i.code }}{{ i.libelle }}{% if i.unite %} <span class="pg-second">({{ i.unite }}{{ ', à la baisse' if i.sens == 'baisse' }})</span>{% endif %}
+                {% if i.commentaire %}<div class="bp-com"><i class="fas fa-comment me-1"></i>{{ i.commentaire }}</div>{% endif %}
+                {% if i.source %}<div class="bp-com">Source : {{ i.source }}</div>{% endif %}</td>
+              <td class="pg-num">{{ fr(i.valeur_reference, 0 if i.valeur_reference == i.valeur_reference|int else 1) if i.valeur_reference is not none else '—' }}{% if i.annee_reference and i.valeur_reference is not none %}<div class="pg-second">{{ i.annee_reference }}</div>{% endif %}</td>
+              <td class="pg-num">{{ fr(i.cible, 0 if i.cible == i.cible|int else 1) if i.cible is not none else '—' }}</td>
+              <td class="pg-num">{{ fr(i.realise, 0 if i.realise == i.realise|int else 1) if i.realise is not none else '—' }}</td>
+              <td><span class="bp-statut {{ x.statut }}">{{ STATUTS[x.statut] }}</span>{% if x.progression is not none %} <span class="pg-second">{{ fr(x.progression, 0) }} %</span>{% endif %}</td>
+              {% if gerer %}<td class="text-end no-print"><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#ind-{{ i.id }}" aria-expanded="false" aria-controls="ind-{{ i.id }}"><i class="fas fa-pen"></i><span class="visually-hidden">Modifier {{ i.libelle }}</span></button></td>{% endif %}</tr>
+          {% if gerer %}<tr class="collapse no-print" id="ind-{{ i.id }}"><td colspan="6">{% with o=o, i=i %}{% include "egalyx/_budget_perf_indicateur_form.html" %}{% endwith %}</td></tr>{% endif %}
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}<p class="small text-secondary">Aucun indicateur pour cet objectif.</p>{% endif %}
+      {% if gerer %}
+      <details class="no-print mt-1"><summary class="small fw-semibold">Ajouter un indicateur à cet objectif</summary>
+        <div class="mt-2">{% with o=o, i=none %}{% include "egalyx/_budget_perf_indicateur_form.html" %}{% endwith %}</div></details>
+      <details class="no-print mt-1"><summary class="small text-secondary">Modifier ou supprimer l’objectif</summary>
+        <form method="post" action="{{ url_for('budget.performance_objectif') }}" class="row g-2 mt-1">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+          <input type="hidden" name="objectif_id" value="{{ o.id }}"><input type="hidden" name="programme_id" value="{{ p.id }}">
+          <div class="col-md-2"><input class="form-control form-control-sm" name="numero" value="{{ o.numero or '' }}" placeholder="N°" aria-label="Numéro"></div>
+          <div class="col-md-7"><input class="form-control form-control-sm" name="libelle" value="{{ o.libelle }}" required aria-label="Objectif"></div>
+          <div class="col-md-3 d-flex gap-1"><button class="btn btn-sm btn-primary">Enregistrer</button>
+            <button class="btn btn-sm btn-outline-danger" name="action" value="supprimer" onclick="return confirm('Supprimer cet objectif et ses indicateurs ?')">Supprimer</button></div>
+        </form></details>
+      {% endif %}
+    {% endfor %}
+    {% if gerer %}
+    <details class="no-print mt-3"><summary class="small fw-semibold">Ajouter un objectif au programme {{ p.code }}</summary>
+      <form method="post" action="{{ url_for('budget.performance_objectif') }}" class="row g-2 mt-1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+        <input type="hidden" name="programme_id" value="{{ p.id }}">
+        <div class="col-md-2"><input class="form-control form-control-sm" name="numero" placeholder="OS 1" aria-label="Numéro"></div>
+        <div class="col-md-8"><input class="form-control form-control-sm" name="libelle" placeholder="Ex. : Améliorer la qualité de l’exécution budgétaire" required aria-label="Objectif"></div>
+        <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Ajouter</button></div>
+      </form></details>
+    {% endif %}
+  </section>
+  {% else %}
+    {{ pg.vide('Aucun programme. Créez-les dans le contrôle budgétaire (ils sont aussi créés automatiquement au premier import).', 'fa-folder-tree') }}
+  {% endfor %}
+  <p class="small text-secondary">Taux d’atteinte : progression depuis la valeur de référence vers la cible (ou réalisé ÷ cible sans référence ; cible ÷ réalisé pour un indicateur à faire baisser). Atteint ≥ 100 %, partiellement atteint ≥ 50 %. Les phrases de lecture sont produites par des règles fixes à partir des chiffres.</p>
+</div>
+{% endblock %}

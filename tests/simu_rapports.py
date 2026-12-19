@@ -87,10 +87,11 @@ class U:
         return p in self.perms
 
 
-tous = U({'can_manage_kri', 'can_manage_incidents', 'can_manage_action_plans', 'can_manage_audit', 'can_manage_risks', 'can_manage_regulatory'})
+tous = U({'can_manage_kri', 'can_manage_incidents', 'can_manage_action_plans', 'can_manage_audit', 'can_manage_risks', 'can_manage_regulatory',
+          'can_manage_campaigns', 'can_export_data'})
 rap = ra.collecter(tous, filtre, AUJ)
 S = {s['cle']: s for s in rap['sections']}
-assert list(S) == ['risques', 'kri', 'incidents', 'plans', 'audit', 'controle', 'veille'], list(S)
+assert list(S) == ['risques', 'kri', 'incidents', 'plans', 'audit', 'recommandations', 'controle', 'veille'], list(S)
 assert not any(s['erreur'] for s in S.values()), [(k, s['erreur']) for k, s in S.items()]
 kp = {k: {l: v for l, v, _ in s['kpis']} for k, s in S.items()}
 print(kp)
@@ -105,25 +106,47 @@ assert any('3 mois' in n for n in S['kri']['notes'])
 assert kp['incidents']['Incidents sur 12 mois'] == 2 and kp['incidents']['Incidents ouverts'] == 1 and kp['incidents']['Coût sur 12 mois'] == '600 000'
 assert kp['plans']['Actions en retard'] == 1 and kp['plans']['Taux de réalisation'] == '50 %'
 assert S['plans']['tableaux'][0]['lignes'][0][2] == 'awa' and S['plans']['tableaux'][0]['lignes'][0][4] == 12
-assert kp['audit']['Recommandations en retard'] == 1 and kp['audit']['Taux de mise en œuvre'] == '50 %' and kp['audit']['Missions terminées en 2026'] == 1
+assert kp['recommandations']['Recommandations en retard'] == 1 and kp['recommandations']['Taux de mise en œuvre'] == '50 %'
+assert kp['audit']['Missions terminées en 2026'] == 1
 assert kp['controle']['Non vérifiés depuis plus d’un an'] == 1 and kp['veille']['Entrent en application sous 90 jours'] == 1
 
 # droits : un module sans droit n'apparaît nulle part
+def cles(u):
+    return [s['cle'] for s in ra.collecter(u, filtre, AUJ)['sections']]
+
+
 lecteur = U({'can_view_reports'})
-assert [s['cle'] for s in ra.collecter(lecteur, filtre, AUJ)['sections']] == ['risques']
+assert cles(lecteur) == [], 'lecteur sans module : rapport vide, rien par défaut'
+assert not ra.peut_exporter(lecteur) and ra.peut_exporter(tous)
+
+# séparation des activités : auditeur interne ≠ contrôleur interne
+auditeur = U({'can_view_reports', 'can_manage_audit', 'can_view_action_plans'})
+assert cles(auditeur) == ['plans', 'audit', 'recommandations'], cles(auditeur)
+controleur = U({'can_view_reports', 'can_conduct_campaigns', 'can_view_controle_interne_n2'})
+assert cles(controleur) == ['controle'], cles(controleur)
+suivi_reco = U({'can_view_reports', 'can_view_recommandations'})
+assert cles(suivi_reco) == ['recommandations'], 'registre des recommandations sans accès aux missions'
+gestion_risques = U({'can_view_reports', 'can_manage_risks'})
+assert cles(gestion_risques) == ['risques'], 'le gestionnaire des risques ne voit plus le contrôle interne'
+
+# KRI sans droit sur les risques : ni risque rattaché, ni taux de couverture
+kri_seul = U({'can_manage_kri'})
+sk = ra.collecter(kri_seul, filtre, AUJ)['sections'][0]
+assert sk['cle'] == 'kri' and 'Risques couverts par un KRI' not in [l for l, _, _ in sk['kpis']]
+assert all(l[2] == '—' for l in sk['tableaux'][0]['lignes']), sk['tableaux'][0]['lignes']
 
 # un module en panne n'empêche pas le reste
 orig = ra.MODULES[2]
-ra.MODULES[2] = ('incidents', 'can_manage_incidents', lambda *a: 1 / 0)
+ra.MODULES[2] = ('incidents', ('can_manage_incidents',), lambda *a: 1 / 0)
 r2 = ra.collecter(tous, filtre, AUJ)
 ra.MODULES[2] = orig
-assert [s['cle'] for s in r2['sections'] if s['erreur']] == ['incidents'] and len(r2['sections']) == 7
+assert [s['cle'] for s in r2['sections'] if s['erreur']] == ['incidents'] and len(r2['sections']) == 8
 
 # exports
 x = ra.excel(rap, 'Sahel Finance')
 from openpyxl import load_workbook  # noqa: E402
 wb = load_workbook(io.BytesIO(x))
-assert wb.sheetnames[0] == 'Synthèse' and len(wb.sheetnames) == 8, wb.sheetnames
+assert wb.sheetnames[0] == 'Synthèse' and len(wb.sheetnames) == 9, wb.sheetnames
 assert any('Écarts de caisse' == c.value for row in wb['Indicateurs (KRI et KPI)'].iter_rows() for c in row)
 p = ra.pdf(rap, 'Sahel Finance')
 assert p[:5] == b'%PDF-' and len(p) > 20000

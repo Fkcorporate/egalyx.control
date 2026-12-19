@@ -67,3 +67,37 @@ with app.test_request_context('/'):
 print('budget vu par le DR de Bouaké :', sorted(perim['valeurs']), s_v['total']['lignes'], 'lignes sur', imp.nb_lignes)
 assert sorted(perim['valeurs']) == ['Direction régionale de Bouaké'] and 0 < s_v['total']['lignes'] < imp.nb_lignes
 print('KO', ko)
+
+# ---- performance des programmes : lecture croisée et exports (rendus pour les tests de page)
+import pickle  # noqa: E402
+from egalyx import budget_performance as BP  # noqa: E402
+ex = date.today().year - 1
+assert BP.option_active(client.id), 'option budget_performance activée par la démonstration'
+T = BP.tableau(client.id, ex)
+for l in T['lignes']:
+    print('PERF', l['programme'].code, 'exec', l['execution'], 'perf', l['perf'], 'atteints', l['nb_atteints'], '/', l['nb_ind'],
+          'anomalies', l['anomalies'], l['ton'], '|', l['diagnostic'][:90])
+print('PERF total', T['total'])
+assert {l['programme'].code: l['ton'] for l in T['lignes']}['P02'] == 'rouge', 'P02 : dépense sans résultat (scénario de démonstration)'
+assert BP.charger_exemple(client.id, ex) == 0, 'pas de doublon si on recharge l’exemple'
+docx = BP.document_rap(T, client.nom, 'FCFA')
+assert docx[:2] == b'PK' and len(docx) > 20000
+SORTIE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rendu')
+os.makedirs(SORTIE, exist_ok=True)
+open(os.path.join(SORTIE, 'rapport_annuel_performance_demo.docx'), 'wb').write(docx)
+svg = BP.svg_croise(T['lignes'])
+assert svg.count('<circle') == 3
+lignes = []
+for l in T['lignes']:
+    p = l['programme']
+    objs = [{'objectif': {'id': b['objectif'].id, 'numero': b['objectif'].numero, 'libelle': b['objectif'].libelle},
+             'indicateurs': [{'ind': {k: getattr(x['ind'], k) for k in ('id', 'code', 'libelle', 'unite', 'sens', 'annee_reference', 'valeur_reference',
+                                                                       'cible', 'realise', 'source', 'commentaire')},
+                              'progression': x['progression'], 'statut': x['statut']} for x in b['indicateurs']]} for b in l['objectifs']]
+    lignes.append(dict({k: v for k, v in l.items() if k not in ('programme', 'objectifs')},
+                       programme={'id': p.id, 'code': p.code, 'libelle': p.libelle}, objectifs=objs))
+imp = T['import']
+pickle.dump({'lignes': lignes, 'total': T['total'], 'exercice': ex, 'svg': svg,
+             'import': {'id': imp.id, 'nom_fichier': imp.nom_fichier, 'date_extraction': imp.date_extraction} if imp else None},
+            open(os.path.join(SORTIE, 'budget_performance_demo.pkl'), 'wb'))
+print('PERF OK')

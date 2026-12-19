@@ -37,13 +37,19 @@ def _rendre(app, **ctx):
 
 
 def test_page_complete(app, donnees):
-    h = _rendre(app, rapport=donnees['rapport'], organisation='Sahel Finance')
-    for t in ('Risques', 'Indicateurs (KRI et KPI)', 'Incidents', "Plans d&#39;action", 'Audit interne et recommandations',
+    h = _rendre(app, rapport=donnees['rapport'], organisation='Sahel Finance', peut_exporter=True)
+    for t in ('Risques', 'Indicateurs (KRI et KPI)', 'Incidents', "Plans d&#39;action", 'Missions d&#39;audit interne', 'Recommandations',
               'Contrôle interne', 'Veille réglementaire', 'Exporter en PDF', 'Exporter en Excel', 'format=pdf', 'format=xlsx',
               'Écarts de caisse', 'REC-1', 'PA-1', 'INC-1', 'CIRC-01', 'data:image/png;base64,'):
         assert t in h, t
     assert 'en cours de développement' not in h and "[12, 19, 15" not in h, 'plus de bouton factice ni de valeurs inventées'
     assert h.count('<canvas') == 3 and 'g_niveaux' in h and 'g_incidents' in h
+
+
+def test_sans_droit_export_pas_de_bouton(app, donnees):
+    h = _rendre(app, rapport=donnees['rapport'], organisation='', peut_exporter=False)
+    assert 'format=pdf' not in h and 'format=xlsx' not in h and 'Exporter les données' in h
+    assert 'vos habilitations' in h
 
 
 def test_module_en_panne_signale(app, donnees):
@@ -57,3 +63,11 @@ def test_route_branchee():
     bloc = src[i:i + 2000]
     assert 'ra.collecter(current_user, filtre' in bloc and "fmt == 'xlsx'" in bloc and "fmt == 'pdf'" in bloc
     assert "render_template('rapports/index.html', rapport=rapport" in bloc
+    # l'export est contrôlé AVANT tout calcul, et la page elle-même exige can_view_reports (check_permissions)
+    assert bloc.index('ra.peut_exporter(current_user)') < bloc.index('ra.collecter(')
+    assert "'rapports': 'can_view_reports'" in src
+
+
+def test_recherche_audit_reservee_aux_auditeurs():
+    from egalyx import recherche
+    assert 'can_view_reports' not in recherche.PERMISSIONS['Audit']

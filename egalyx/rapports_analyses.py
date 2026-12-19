@@ -192,18 +192,20 @@ def _kri(q, M, mois, auj, ids_risques):
         etats[etat] += 1
         if etat in ('alerte', 'critique', 'sous_performance', 'hors_cible'):
             alertes.append([k.nom or '', 'KPI' if k.type_indicateur == 'kpi' else 'KRI',
-                            _ref_risque(k, M),
+                            _ref_risque(k, M) if ids_risques is not None else '—',
                             f"{m.valeur:g} {k.unite_mesure or ''}".strip(),
                             '—' if k.seuil_alerte is None else f"{k.seuil_alerte:g}", '—' if k.seuil_critique is None else f"{k.seuil_critique:g}",
                             {'critique': 'Critique', 'alerte': 'Alerte', 'hors_cible': 'Hors cible', 'sous_performance': 'Sous la cible'}[etat],
                             _fmt_date(m.date_mesure)])
     anciens = sum(1 for k in kris if dernieres.get(k.id) and _jour(dernieres[k.id].date_mesure) < auj - timedelta(days=95))
-    couverts = {k.risque_id for k in kris if k.risque_id and k.type_indicateur != 'kpi'} & ids_risques
+    couverts = {k.risque_id for k in kris if k.risque_id and k.type_indicateur != 'kpi'} & (ids_risques or set())
     s['kpis'] = [('Indicateurs actifs', len(kris), None),
                  ('En alerte ou critiques', etats['alerte'] + etats['critique'] + etats['hors_cible'] + etats['sous_performance'],
                   'danger' if etats['critique'] or etats['hors_cible'] else None),
                  ('Sans aucune mesure', etats['sans_mesure'], 'warning' if etats['sans_mesure'] else None),
                  ('Risques couverts par un KRI', f"{round(100 * len(couverts) / len(ids_risques)) if ids_risques else 0} %", None)]
+    if ids_risques is None:
+        s['kpis'].pop()
     if anciens:
         s['notes'].append(f"{anciens} indicateur(s) n'ont pas été mesurés depuis plus de 3 mois.")
     alertes.sort(key=lambda l: (l[6] not in ('Critique', 'Hors cible'), l[0]))
@@ -257,22 +259,31 @@ def _plans(q, M, mois, auj):
 
 
 def _audit(q, M, mois, auj):
-    s = _section('audit', 'Audit interne et recommandations', 'fa-magnifying-glass-chart')
+    """Missions d'audit : réservé aux auditeurs (can_manage_audit)."""
+    s = _section('audit', "Missions d'audit interne", 'fa-magnifying-glass-chart')
     audits = q(M.Audit).filter(M.Audit.is_archived == False).all()  # noqa: E712
     an = auj.year
     statuts = Counter((a.statut or 'non renseigné').replace('_', ' ') for a in audits)
     termines_annee = [a for a in audits if _norm(a.statut) in TERMINES and (_jour(a.date_fin_reelle) or _jour(a.date_fin_prevue) or date.min).year == an]
     prevus_annee = [a for a in audits if (_jour(a.date_debut_prevue) or _jour(a.date_fin_prevue) or date.min).year == an]
+    en_cours = [a for a in audits if _norm(a.statut) not in TERMINES + ANNULES]
+    s['kpis'] = [(f'Missions prévues en {an}', len(prevus_annee), None), (f'Missions terminées en {an}', len(termines_annee), None),
+                 ('Missions non clôturées', len(en_cours), None)]
+    s['tableaux'].append(dict(titre='Missions par statut', entetes=['Statut', 'Missions'],
+                              lignes=[[k.capitalize(), v] for k, v in statuts.most_common()], vide='Aucune mission.'))
+    return s
+
+
+def _recommandations(q, M, mois, auj):
+    """Suivi des recommandations : auditeurs et personnes habilitées au registre des recommandations."""
+    s = _section('recommandations', 'Recommandations', 'fa-clipboard-check')
     recos = q(M.Recommandation).all()
     recos_utiles = [r for r in recos if _norm(r.statut) not in ANNULES]
     recos_closes = [r for r in recos_utiles if _norm(r.statut) in TERMINES]
     recos_retard = [r for r in recos_utiles if r not in recos_closes and _jour(r.date_echeance) and _jour(r.date_echeance) < auj]
-    s['kpis'] = [(f'Missions prévues en {an}', len(prevus_annee), None), (f'Missions terminées en {an}', len(termines_annee), None),
-                 ('Recommandations ouvertes', len(recos_utiles) - len(recos_closes), None),
+    s['kpis'] = [('Recommandations ouvertes', len(recos_utiles) - len(recos_closes), None),
                  ('Recommandations en retard', len(recos_retard), 'danger' if recos_retard else None),
                  ('Taux de mise en œuvre', f"{round(100 * len(recos_closes) / len(recos_utiles)) if recos_utiles else 0} %", None)]
-    s['tableaux'].append(dict(titre='Missions par statut', entetes=['Statut', 'Missions'],
-                              lignes=[[k.capitalize(), v] for k, v in statuts.most_common()], vide='Aucune mission.'))
     recos_retard.sort(key=lambda r: _jour(r.date_echeance))
     s['tableaux'].append(dict(titre='Recommandations en retard', entetes=['Réf.', 'Recommandation', 'Responsable', 'Échéance', 'Retard (jours)'],
                               lignes=[[r.reference or '', (getattr(r, 'titre', None) or r.description or '')[:160],
@@ -317,21 +328,45 @@ def _veille(q, M, mois, auj):
     return s
 
 
-# (clé, permission qui donne accès au module, fonction)
-MODULES = [('risques', None, _risques), ('kri', 'can_manage_kri', _kri), ('incidents', 'can_manage_incidents', _incidents),
-           ('plans', 'can_manage_action_plans', _plans), ('audit', 'can_manage_audit', _audit),
-           ('controle', 'can_manage_risks', _controle), ('veille', 'can_manage_regulatory', _veille)]
+# (clé, permissions qui donnent accès au module — une seule suffit —, fonction).
+# Ce sont les MÊMES permissions que celles qui ouvrent le module dans le menu : le rapport ne montre jamais plus que ce
+# que l'utilisateur voit déjà ailleurs (séparation audit interne / contrôle interne / risques).
+PERM_RISQUES = ('can_manage_risks',)
+PERM_CONTROLE = ('can_manage_campaigns', 'can_view_campaigns', 'can_conduct_campaigns',
+                 'can_manage_controle_interne_n2', 'can_view_controle_interne_n2')
+MODULES = [('risques', PERM_RISQUES, _risques),
+           ('kri', ('can_manage_kri',), _kri),
+           ('incidents', ('can_manage_incidents', 'can_view_incidents'), _incidents),
+           ('plans', ('can_manage_action_plans', 'can_view_action_plans'), _plans),
+           ('audit', ('can_manage_audit',), _audit),
+           ('recommandations', ('can_manage_audit', 'can_view_recommandations', 'can_manage_recommandations'), _recommandations),
+           ('controle', PERM_CONTROLE, _controle),
+           ('veille', ('can_manage_regulatory',), _veille)]
 TITRES = {'risques': 'Risques', 'kri': 'Indicateurs (KRI et KPI)', 'incidents': 'Incidents', 'plans': "Plans d'action",
-          'audit': 'Audit interne et recommandations', 'controle': 'Contrôle interne', 'veille': 'Veille réglementaire'}
+          'audit': "Missions d'audit interne", 'recommandations': 'Recommandations', 'controle': 'Contrôle interne',
+          'veille': 'Veille réglementaire'}
 
 
-def _autorise(user, perm):
-    if perm is None or getattr(user, 'role', None) == 'super_admin':
+def _autorise(user, perms):
+    """Vrai si l'utilisateur a au moins une des permissions. Aucune permission = refusé (jamais d'accès par défaut)."""
+    if getattr(user, 'role', None) == 'super_admin':
         return True
-    try:
-        return bool(user.has_permission(perm))
-    except Exception:  # noqa: BLE001
+    if not perms:
         return False
+    if isinstance(perms, str):
+        perms = (perms,)
+    for p in perms:
+        try:
+            if user.has_permission(p):
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
+
+
+def peut_exporter(user):
+    """Les exports PDF / Excel font sortir les données de l'outil : permission d'export requise."""
+    return _autorise(user, ('can_export_data',))
 
 
 def collecter(user, filtre, aujourdhui=None):
@@ -339,7 +374,9 @@ def collecter(user, filtre, aujourdhui=None):
     import models as M
     auj = aujourdhui or date.today()
     mois = _mois(12, auj)
-    sections, ids_risques = [], set()
+    sections = []
+    # Sans droit sur les risques, les KRI ne montrent ni le risque rattaché ni le taux de couverture.
+    ids_risques = set() if _autorise(user, PERM_RISQUES) else None
     for cle, perm, f in MODULES:
         if not _autorise(user, perm):
             continue
@@ -347,6 +384,7 @@ def collecter(user, filtre, aujourdhui=None):
             s = f(filtre, M, mois, auj, ids_risques) if cle == 'kri' else f(filtre, M, mois, auj)
             if cle == 'risques':
                 ids_risques = s.pop('_ids_risques', set())
+            s.pop('_ids_risques', None)
         except Exception as e:  # noqa: BLE001 — un module en panne n'empêche pas le reste du rapport
             try:
                 M.db.session.rollback()

@@ -601,5 +601,18 @@ def creer_demo_ministere(db, graine=11):
                 'options « budget → audit », pilotage, incidents, formation, notifications, assistant et vocabulaire « Inspection » activées')
     etape('Contrôle budgétaire', controle_budgetaire)
 
+    # ---------------------------------------------------------------- performance des programmes (option du super admin)
+    def performance_programmes():
+        if not _sur(M, 'ObjectifPerformance') or not _sur(M, 'ProgrammeBudgetaire'):
+            return 'ignoré (module absent de cette version)'
+        from egalyx import budget_performance as bp_, options_client
+        options_client.definir(cid, dict(options_client.options(cid), budget_performance=True))
+        n = bp_.charger_exemple(cid, an - 1, qualite_id)
+        db.session.flush()
+        t = bp_.tableau(cid, an - 1)
+        return (f"option activée, {t['total']['objectifs']} objectifs et {n} indicateurs (référence, cible, réalisé) sur "
+                f"{t['total']['programmes']} programmes, lecture croisée avec l’exécution, {t['total']['a_examiner']} programme(s) à examiner")
+    etape('Performance des programmes', performance_programmes)
+
     db.session.commit()
     return client, identifiants, rapport

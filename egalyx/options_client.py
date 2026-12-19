@@ -44,6 +44,9 @@ OPTIONS = [
     ('budget_assistant', 'Contrôle budgétaire dans l’assistant',
      'L’assistant répond aux questions sur l’exécution budgétaire (taux d’exécution, arriérés, anomalies par programme ou région), '
      'dans la limite de ce que la personne peut voir.', ('controle_budgetaire',)),
+    ('budget_performance', 'Performance des programmes',
+     'Objectifs et indicateurs de performance de chaque programme (référence, cible, réalisé), lecture croisée « exécution '
+     'financière × performance × anomalies », projet de rapport annuel de performance en Word et export Excel.', ('controle_budgetaire',)),
     ('vocabulaire_inspection', 'Vocabulaire « Inspection »',
      'Dans les écrans de l’organisation, « audit interne » devient « inspection », « mission d’audit » « mission d’inspection », '
      '« auditeur » « inspecteur »… Les rapports PDF, exports et e-mails déjà produits ne changent pas.', ()),

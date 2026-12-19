@@ -750,6 +750,7 @@ def fr(x, decimales=0):
 
 def enregistrer(app):
     from egalyx import budget_audit, budget_suites, budget_pilotage  # noqa: F401  — ajoutent leurs routes au blueprint
+    from egalyx import budget_performance       # performance des programmes (option budget_performance)
     from egalyx import budget_missions
     budget_missions.brancher()          # contrôles budgétaires dans l'analyse de données des missions (option)
     app.register_blueprint(bp)
@@ -757,6 +758,7 @@ def enregistrer(app):
     app.jinja_env.globals['budget_fr'] = fr
     budget_suites.enregistrer(app)      # bouton « Former » (option budget_formation)
     budget_pilotage.enregistrer(app)    # carte du tableau de bord stratégique (option budget_pilotage)
+    budget_performance.enregistrer(app)
     with app.app_context():
         try:
             m = _m()
@@ -764,3 +766,8 @@ def enregistrer(app):
                 t.__table__.create(m.db.engine, checkfirst=True)
         except Exception:  # noqa: BLE001
             pass
+
+
+# les routes de la performance des programmes sont posées sur ce blueprint dès son chargement
+# (avant tout enregistrement dans une application) ; l'option du super admin décide ensuite si elles répondent.
+from egalyx import budget_performance as _budget_performance  # noqa: E402,F401

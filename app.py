@@ -46554,10 +46554,13 @@ def rapports():
             q = q.filter_by(client_id=cid)          # super admin qui consulte une organisation : ses données seulement
         return q
 
+    fmt = request.args.get('format')
+    if fmt in ('xlsx', 'pdf') and not ra.peut_exporter(current_user):
+        flash("Export non autorisé : la permission « Exporter les données » est nécessaire.", 'error')
+        return redirect(url_for('rapports'))
     rapport = ra.collecter(current_user, filtre, _aujourdhui())
     client = Client.query.get(cid) if cid else None
     organisation = getattr(client, 'nom', None) or getattr(client, 'name', None) or ''
-    fmt = request.args.get('format')
     nom = f"rapport_analyses_{datetime.now():%Y%m%d}"
     if fmt == 'xlsx':
         return Response(ra.excel(rapport, organisation),
@@ -46566,7 +46569,8 @@ def rapports():
     if fmt == 'pdf':
         return Response(ra.pdf(rapport, organisation), mimetype='application/pdf',
                         headers={'Content-Disposition': f'attachment; filename={nom}.pdf'})
-    return render_template('rapports/index.html', rapport=rapport, organisation=organisation)
+    return render_template('rapports/index.html', rapport=rapport, organisation=organisation,
+                           peut_exporter=ra.peut_exporter(current_user))
 
 
 

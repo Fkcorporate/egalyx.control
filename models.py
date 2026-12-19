@@ -22336,3 +22336,43 @@ def log_activity(user_id, action, description=None, entite_type=None, entite_id=
         return _log(user_id, action, description, entite_type, entite_id)
     except Exception:  # noqa: BLE001
         return False
+
+
+# ============================================================================ performance des programmes (budget)
+class ObjectifPerformance(db.Model):
+    """Objectif d'un programme budgétaire (documents de programmation / rapport annuel de performance).
+    Option du super admin « budget_performance » (egalyx/budget_performance.py)."""
+    __tablename__ = 'budget_perf_objectifs'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    programme_id = db.Column(db.Integer, db.ForeignKey('budget_programmes.id'), nullable=False, index=True)
+    exercice = db.Column(db.Integer, index=True)
+    numero = db.Column(db.String(20))                 # ex. « OS 1 »
+    libelle = db.Column(db.String(400), nullable=False)
+    ordre = db.Column(db.Integer, default=0)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class IndicateurPerformance(db.Model):
+    """Indicateur de performance d'un objectif : référence, cible de l'exercice, réalisé, source et commentaire."""
+    __tablename__ = 'budget_perf_indicateurs'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, index=True)
+    objectif_id = db.Column(db.Integer, db.ForeignKey('budget_perf_objectifs.id'), nullable=False, index=True)
+    programme_id = db.Column(db.Integer, db.ForeignKey('budget_programmes.id'), nullable=False, index=True)
+    code = db.Column(db.String(20))                   # ex. « 1.1 »
+    libelle = db.Column(db.String(400), nullable=False)
+    unite = db.Column(db.String(40))
+    sens = db.Column(db.String(10), default='hausse')  # hausse : plus c'est haut, mieux c'est ; baisse : l'inverse
+    annee_reference = db.Column(db.Integer)
+    valeur_reference = db.Column(db.Float)
+    cible = db.Column(db.Float)
+    realise = db.Column(db.Float)
+    realise_le = db.Column(db.Date)
+    source = db.Column(db.String(400))               # source de la donnée / mode de calcul
+    commentaire = db.Column(db.Text)                  # explication des écarts (rapport annuel de performance)
+    ordre = db.Column(db.Integer, default=0)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

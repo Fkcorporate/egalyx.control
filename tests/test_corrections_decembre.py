@@ -31,7 +31,9 @@ def test_imports_de_l_application_tous_presents():
 def test_relais_log_activity_n_echoue_jamais(monkeypatch):
     src = _source('models.py')
     ns = {}
-    exec(src[src.index('def log_activity(user_id'):], ns)
+    debut = src.index('def log_activity(user_id')
+    fin = src.find('\n# ====', debut)
+    exec(src[debut:fin if fin > 0 else None], ns)
     faux_utils = types.ModuleType('utils')
     appels = []
     faux_utils.log_activity = lambda *a: appels.append(a) or True
