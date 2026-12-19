@@ -249,6 +249,9 @@
                 {% if l.actions.archiver %}<button type="button" class="danger" title="Archiver" aria-label="Archiver {{ l.nom }}"
                         data-archiver="{{ l.actions.archiver }}" data-methode="{{ l.actions.archiver_methode }}" data-nom="{{ l.nom }}" data-niveau="{{ l.libelle_type|lower }}"
                         data-sous="{{ l.nb_enfants }}"><i class="fas fa-box-archive"></i></button>{% endif %}
+                {% if l.actions.supprimer %}<button type="button" class="danger" title="Supprimer définitivement" aria-label="Supprimer {{ l.nom }}"
+                        data-supprimer="{{ l.actions.supprimer }}" data-archiver-url="{{ l.actions.archiver or '' }}" data-nom="{{ l.nom }}"
+                        data-niveau="{{ l.libelle_type|lower }}" data-sous="{{ l.nb_enfants }}"><i class="fas fa-trash"></i></button>{% endif %}
               </div>
             </td>
           </tr>
@@ -404,35 +407,53 @@
     a.download = 'structure_organisation.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   };
 
-  // ---------- archiver
+  // ---------- archiver / supprimer définitivement
   var dlg = document.getElementById('soDialogue'), cible = null;
   var jeton = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-  table.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-archiver]'); if (!b) return;
-    cible = b;
-    document.getElementById('soDialogueTitre').textContent = 'Archiver « ' + b.dataset.nom + ' » ?';
-    var sous = parseInt(b.dataset.sous || '0', 10);
-    var texte = 'Elle disparaîtra de la structure et de l\'organigramme, mais son historique est conservé.';
-    if (sous && b.dataset.niveau === 'direction') texte += ' Ses ' + sous + ' service(s) disparaîtront avec elle.';
-    else if (sous) texte += ' Elle contient encore ' + sous + ' sous-entité(s) : archivez-les ou rattachez-les ailleurs d\'abord.';
+  var btnOk = document.getElementById('soConfirmer');
+  var ICONES = { archiver: '<i class="fas fa-box-archive"></i>Archiver', supprimer: '<i class="fas fa-trash"></i>Supprimer définitivement',
+                 repli: '<i class="fas fa-box-archive"></i>Archiver à la place' };
+  function erreur(txt) { var e = document.getElementById('soDialogueErreur'); e.textContent = txt; e.style.display = txt ? 'block' : 'none'; }
+  function preparer(b, mode) {
+    cible = { mode: mode, nom: b.dataset.nom, url: mode === 'supprimer' ? b.dataset.supprimer : b.dataset.archiver,
+              methode: mode === 'supprimer' ? 'DELETE' : (b.dataset.methode || 'DELETE'), repli: b.dataset.archiverUrl || '' };
+    var sous = parseInt(b.dataset.sous || '0', 10), texte;
+    if (mode === 'supprimer') {
+      document.getElementById('soDialogueTitre').textContent = 'Supprimer définitivement « ' + b.dataset.nom + ' » ?';
+      texte = 'La suppression est irréversible' + (sous ? ' et emporte ses ' + sous + ' service(s)' : '') + '. Elle n\'est possible que si la direction '
+            + 'n\'est plus utilisée (collaborateurs, cartographies, processus…). Sinon, l\'outil vous dira pourquoi et vous proposera de l\'archiver.';
+    } else {
+      document.getElementById('soDialogueTitre').textContent = 'Archiver « ' + b.dataset.nom + ' » ?';
+      texte = 'Elle disparaîtra de la structure et de l\'organigramme, mais son historique est conservé.';
+      if (sous && b.dataset.niveau === 'direction') texte += ' Ses ' + sous + ' service(s) disparaîtront avec elle.';
+      else if (sous) texte += ' Elle contient encore ' + sous + ' sous-entité(s) : archivez-les ou rattachez-les ailleurs d\'abord.';
+    }
     document.getElementById('soDialogueTexte').textContent = texte;
-    var err = document.getElementById('soDialogueErreur'); err.style.display = 'none'; err.textContent = '';
-    document.getElementById('soConfirmer').disabled = false;
-    if (dlg.showModal) dlg.showModal(); else if (confirm(document.getElementById('soDialogueTitre').textContent)) document.getElementById('soConfirmer').click();
+    btnOk.innerHTML = ICONES[mode]; btnOk.disabled = false; erreur('');
+  }
+  table.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-archiver], [data-supprimer]'); if (!b) return;
+    preparer(b, b.hasAttribute('data-supprimer') ? 'supprimer' : 'archiver');
+    if (dlg.showModal) dlg.showModal(); else if (confirm(document.getElementById('soDialogueTitre').textContent)) btnOk.click();
   });
   document.getElementById('soAnnuler').onclick = function () { dlg.close(); };
-  document.getElementById('soConfirmer').onclick = function () {
+  btnOk.onclick = function () {
     if (!cible) return;
-    var bouton = this; bouton.disabled = true;
-    fetch(cible.dataset.archiver, { method: cible.dataset.methode || 'DELETE', credentials: 'same-origin',
+    btnOk.disabled = true;
+    fetch(cible.url, { method: cible.methode, credentials: 'same-origin',
       headers: { 'X-CSRFToken': jeton, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-      .then(function (r) { return r.json().catch(function () { return { success: r.ok }; }); })
+      .then(function (r) { return r.json().catch(function () {
+        return { success: r.ok, error: r.status === 403 || r.status === 401 ? 'Action non autorisée ou session expirée : rechargez la page.'
+                                                                              : 'Le serveur n\'a pas pu traiter la demande (erreur ' + r.status + ').' }; }); })
       .then(function (d) {
         if (d && d.success) { location.reload(); return; }
-        var err = document.getElementById('soDialogueErreur');
-        err.textContent = (d && (d.error || d.message)) || 'L\'archivage a échoué.'; err.style.display = 'block'; bouton.disabled = true;
+        erreur((d && (d.error || d.message)) || 'L\'opération a échoué.');
+        if (cible.mode === 'supprimer' && cible.repli) {          // encore utilisée : on propose l'archivage dans la même fenêtre
+          cible = { mode: 'archiver', nom: cible.nom, url: cible.repli, methode: 'POST', repli: '' };
+          btnOk.innerHTML = ICONES.repli; btnOk.disabled = false;
+        }
       })
-      .catch(function () { var err = document.getElementById('soDialogueErreur'); err.textContent = 'Connexion impossible. Réessayez.'; err.style.display = 'block'; bouton.disabled = false; });
+      .catch(function () { erreur('Connexion impossible. Réessayez.'); btnOk.disabled = false; });
   };
   rafraichir();
 })();

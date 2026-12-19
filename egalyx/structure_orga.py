@@ -49,7 +49,7 @@ def _avec_retour(url):
 
 def _actions(n, peut_gerer):
     t, i = n['type'], n['id']
-    a = {'ajouter': [], 'modifier': None, 'archiver': None, 'archiver_methode': 'DELETE', 'utilisateur': None}
+    a = {'ajouter': [], 'modifier': None, 'archiver': None, 'archiver_methode': 'DELETE', 'supprimer': None, 'utilisateur': None}
     if not peut_gerer:
         return a
     if t == 'organisation':
@@ -69,6 +69,7 @@ def _actions(n, peut_gerer):
         a['modifier'] = _avec_retour(_u('modifier_direction', direction_id=i))
         a['archiver'] = _u('archiver_direction', direction_id=i)
         a['archiver_methode'] = 'POST'
+        a['supprimer'] = _u('supprimer_direction', direction_id=i)   # définitif, refusé (avec explication) si encore utilisée
     elif t == 'service':
         a['modifier'] = _avec_retour(_u('modifier_service', service_id=i))
         a['archiver'] = _u('supprimer_service', service_id=i)
