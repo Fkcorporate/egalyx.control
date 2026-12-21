@@ -22376,3 +22376,47 @@ class IndicateurPerformance(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# ============================================================================
+# SUPERVISION CONSOLIDÉE (module sur activation du super admin) — 21/12/2026
+# Une organisation « superviseur » (ex. direction de la réforme budgétaire) suit, en lecture seule, des synthèses
+# calculées sur des organisations « membres » (ex. ministères). Aucune donnée n'est copiée : tout est recalculé.
+# ============================================================================
+class GroupeSupervision(db.Model):
+    __tablename__ = 'supervision_groupes'
+    id = db.Column(db.Integer, primary_key=True)
+    nom = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text)
+    client_superviseur_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    actif = db.Column(db.Boolean, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class MembreSupervision(db.Model):
+    __tablename__ = 'supervision_membres'
+    id = db.Column(db.Integer, primary_key=True)
+    groupe_id = db.Column(db.Integer, db.ForeignKey('supervision_groupes.id'), nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    libelle = db.Column(db.String(200))                 # nom court affiché (ex. « Ministère B · Santé »)
+    niveau = db.Column(db.String(20), default='synthese')   # 'synthese' (chiffres) ou 'detail' (+ programmes, plans, risques)
+    actif = db.Column(db.Boolean, default=True)
+    ajoute_le = db.Column(db.DateTime, default=datetime.utcnow)
+    ajoute_par = db.Column(db.Integer, db.ForeignKey('user.id'))
+
+
+class EtatRAP(db.Model):
+    """Circuit du rapport annuel de performance : en_cours → soumis → valide ou renvoye (→ soumis…)."""
+    __tablename__ = 'budget_rap_etats'
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    exercice = db.Column(db.Integer, nullable=False)
+    statut = db.Column(db.String(20), default='en_cours')
+    soumis_le = db.Column(db.DateTime)
+    soumis_par = db.Column(db.Integer, db.ForeignKey('user.id'))
+    decision_le = db.Column(db.DateTime)
+    decision_par = db.Column(db.Integer, db.ForeignKey('user.id'))
+    commentaire = db.Column(db.Text)
+    historique = db.Column(db.JSON, default=list)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

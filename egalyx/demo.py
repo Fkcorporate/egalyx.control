@@ -359,6 +359,11 @@ def page():
             if request.form.get('scenario') == 'ministere':
                 from egalyx.demo_ministere import creer_demo_ministere
                 client, ids, rapport = creer_demo_ministere(db)
+            elif request.form.get('scenario') == 'supervision':
+                from egalyx.demo_supervision import creer_demo_supervision
+                client, ids, rapport = creer_demo_supervision(db)
+                if client is None:
+                    raise ValueError('organisation superviseur non créée : ' + '; '.join(str(r[2]) for r in rapport if not r[1]))
             else:
                 client, ids, rapport = creer_demo(db)
         except Exception as e:
@@ -377,10 +382,14 @@ def enregistrer(app):
 
     @app.cli.command('creer-demo')
     @click.option('--ministere', is_flag=True, help='Administration publique avec directions régionales et module qualité.')
-    def _cli_demo(ministere):
+    @click.option('--supervision', is_flag=True, help='Supervision consolidée : un superviseur et cinq ministères fictifs.')
+    def _cli_demo(ministere, supervision):
         """Crée une organisation de démonstration complète (données fictives)."""
         from models import db
-        if ministere:
+        if supervision:
+            from egalyx.demo_supervision import creer_demo_supervision
+            client, ids, rapport = creer_demo_supervision(db)
+        elif ministere:
             from egalyx.demo_ministere import creer_demo_ministere
             client, ids, rapport = creer_demo_ministere(db)
         else:

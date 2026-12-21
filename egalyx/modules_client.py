@@ -46,6 +46,9 @@ CATALOGUE = [
      'Audit interne', ('can_use_analyse_donnees',), ()),
     ('controle_budgetaire', 'Contrôle budgétaire (finances publiques)', 'Programmes budgétaires, import de l’exécution, 12 tests sur la chaîne de la dépense, synthèse par programme et par région, risques et indicateurs budgétaires',
      'Contrôle interne', ('can_view_budget', 'can_manage_budget'), ()),
+    ('supervision', 'Supervision consolidée', 'Vue consolidée, en lecture seule, de plusieurs organisations rattachées (ex. ministères) : '
+     'exécution, performance, contrôle interne budgétaire, circuit du rapport annuel de performance, relances',
+     'Contrôle interne', ('can_view_supervision', 'can_manage_supervision'), ()),
     ('programme_audit', 'Programme d’audit', 'Planification pluriannuelle des missions',
      'Audit interne', ('can_manage_audit_program',), ('programme_audit',)),
     ('plans_action', 'Plans d’action', 'Suivi des actions correctives',
@@ -93,7 +96,7 @@ GROUPES = ['Gestion des risques', 'Contrôle interne', 'Audit interne', 'Conform
 MODULE_DE_PERMISSION = {p: m[0] for m in CATALOGUE for p in m[4]}
 # Modules livrés sur demande : fermés tant que le super admin ne les a pas cochés pour le client
 # (même pour un client « sans restriction » ou suivant sa formule).
-SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite', 'controle_budgetaire',
+SUR_ACTIVATION = {'carto_processus', 'analyse_donnees', 'formation_conformite', 'controle_budgetaire', 'supervision',
                   'chiffrage_risques', 'objectifs_strategiques', 'diagnostic_express', 'assurance_combinee',
                   'rapports_reglementaires', 'releves_terrain', 'portail_tiers', 'messagerie_equipe'}
 

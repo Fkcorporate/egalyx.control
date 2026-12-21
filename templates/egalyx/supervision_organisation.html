@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}{{ mb.libelle or client.nom }} · supervision{% endblock %}
+{% block styles %}{{ pg.styles() }}
+<style>
+  .sv .sv-rap { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .65rem; border-radius: 999px; font-size: .8rem; font-weight: 700; }
+  .sv .sv-rap.valide { background: #dcfce7; color: #15803d; } .sv .sv-rap.soumis { background: #dbeafe; color: #1d4ed8; }
+  .sv .sv-rap.cours { background: #fef3c7; color: #b45309; } .sv .sv-rap.non { background: #fee2e2; color: #b91c1c; }
+  .sv .sv-diag { border-radius: 12px; padding: .8rem 1rem; display: flex; gap: .75rem; align-items: center; margin-bottom: 1rem; border: 1px solid var(--bs-border-color); }
+  .sv .sv-diag i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .sv .sv-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .sv .sv-hist { font-size: .8rem; color: var(--bs-secondary-color); margin: .5rem 0 0; padding-left: 1rem; }
+  .sv .ton-vert { color: #15803d; } .sv .ton-rouge { color: #b91c1c; } .sv .ton-orange { color: #b45309; } .sv .ton-bleu { color: #1d4ed8; } .sv .ton-gris { color: #64748b; }
+  @media (max-width: 991.98px) { .sv .sv-grille { grid-template-columns: 1fr; } }
+</style>{% endblock %}
+{% block content %}
+<div class="container-fluid sv" data-sans-masquage style="max-width: 1240px;">
+  {% call pg.entete(mb.libelle or client.nom, 'fa-building-columns', 'Exercice ' ~ exercice ~ ' · ' ~ ('partage détaillé' if mb.niveau == 'detail' else 'partage en synthèse') ~ ' · lecture seule', retour=url_for('supervision.index', exercice=exercice), libelle_retour='Vue consolidée') %}{% endcall %}
+
+  {% set D = DIAG[s.categorie] %}
+  <div class="sv-diag"><i style="background: {{ D[1] }}"></i><div><b>{{ D[0] }}</b>
+    <span class="text-secondary small ms-2">{{ ((s.execution|round|int) ~ ' % des crédits payés') if s.execution is not none else 'exécution non importée' }} ·
+      {{ ((s.taux_atteints|round|int) ~ ' % des cibles atteintes') if s.taux_atteints is not none else 'performance non mesurée' }}</span></div></div>
+
+  <div class="pg-kpis">
+    {{ pg.kpi('Programmes', s.programmes) }}
+    {{ pg.kpi('Indicateurs renseignés', s.renseignes ~ ' / ' ~ s.indicateurs) }}
+    {{ pg.kpi('Anomalies d’exécution', s.anomalies if s.anomalies is not none else '—', '#dc2626' if s.anomalies_elevees else none) }}
+    {{ pg.kpi('Risques budgétaires évalués', s.cib.evalues ~ ' / ' ~ s.cib.total) }}
+    {{ pg.kpi('Plans d’action en retard', s.plans_retard ~ ' / ' ~ s.plans_ouverts, '#dc2626' if s.plans_retard else '#15803d') }}
+  </div>
+
+  <div class="sv-grille">
+    {% call pg.carte('Rapport annuel de performance ' ~ exercice) %}
+      {% set R = RAP[s.rap] %}
+      <p class="mb-2"><span class="sv-rap {{ R[1] }}">{{ R[0] }}</span>
+        {% if s.rap_etat and s.rap_etat.soumis_le %}<span class="small text-secondary ms-2">soumis le {{ pg.date(s.rap_etat.soumis_le, True) }}</span>{% endif %}</p>
+      {% if s.rap_etat and s.rap_etat.commentaire %}<p class="small mb-2"><b>Dernier commentaire :</b> {{ s.rap_etat.commentaire }}</p>{% endif %}
+      {% if s.rap == 'soumis' and gerer %}
+      <form method="post" action="{{ url_for('supervision.decision_rap', cid_membre=client.id) }}" class="mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+        <label class="form-label small" for="com">Commentaire (obligatoire pour un renvoi, transmis à l’organisation)</label>
+        <textarea class="form-control form-control-sm mb-2" id="com" name="commentaire" rows="2"></textarea>
+        <button class="btn btn-sm btn-success" name="action" value="valider"><i class="fas fa-check me-1"></i>Valider le RAP</button>
+        <button class="btn btn-sm btn-outline-danger" name="action" value="renvoyer"><i class="fas fa-rotate-left me-1"></i>Renvoyer pour compléments</button>
+      </form>
+      {% elif s.rap in ('non_commence', 'en_cours', 'renvoye') %}<p class="small text-secondary mb-0">Le rapport sera validable dès que l’organisation l’aura soumis depuis sa page « Performance des programmes ».</p>{% endif %}
+      {% if s.rap_etat and s.rap_etat.historique %}
+      <ul class="sv-hist">{% for h in s.rap_etat.historique|reverse %}<li>{{ h.le }} — {{ RAP[h.statut][0] if h.statut in RAP else h.statut }}{% if h.commentaire %} : {{ h.commentaire }}{% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+    {% endcall %}
+
+    {% call pg.carte('Contrôle interne budgétaire') %}
+      {% if s.cib.total %}
+      <dl class="pg-dl">
+        <dt>Risques maîtrisés</dt><dd>{{ s.cib.maitrise }}</dd>
+        <dt>Maîtrise partielle</dt><dd>{{ s.cib.partielle }}</dd>
+        <dt>Maîtrise insuffisante</dt><dd class="{{ 'text-danger fw-bold' if s.cib.insuffisante }}">{{ s.cib.insuffisante }}</dd>
+        <dt>Non évalués</dt><dd>{{ s.cib.total - s.cib.evalues }}</dd>
+        <dt>Plans d’action ouverts</dt><dd>{{ s.plans_ouverts }} (dont {{ s.plans_retard }} en retard)</dd>
+      </dl>
+      {% else %}{{ pg.vide('Pas de cartographie des risques budgétaires dans cette organisation.') }}{% endif %}
+      {% if gerer %}
+      <form method="post" action="{{ url_for('supervision.relance', cid_membre=client.id) }}" class="mt-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+        <label class="form-label small" for="msg">Relancer les responsables budgétaires de l’organisation</label>
+        <div class="input-group input-group-sm">
+          <input class="form-control" id="msg" name="message" placeholder="Merci de compléter la saisie de vos indicateurs…">
+          <button class="btn btn-outline-primary"><i class="fas fa-paper-plane me-1"></i>Relancer</button>
+        </div>
+      </form>
+      {% endif %}
+    {% endcall %}
+  </div>
+
+  {% if mb.niveau == 'detail' %}
+    {% call pg.carte('Programmes', 'Exécution et performance') %}
+      <div class="table-responsive"><table class="pg-table">
+        <thead><tr><th>Programme</th><th class="pg-num">Crédits payés</th><th class="pg-num">Taux d’atteinte</th><th class="pg-num">Cibles atteintes</th><th class="pg-num">Anomalies</th><th>Lecture</th></tr></thead>
+        <tbody>{% for l in s.lignes %}<tr>
+          <td><span class="pg-ref">{{ l.code }}</span> {{ l.libelle }}</td>
+          <td class="pg-num">{{ (l.execution|round(1) ~ ' %') if l.execution is not none else '—' }}</td>
+          <td class="pg-num">{{ (l.perf|round(1) ~ ' %') if l.perf is not none else '—' }}</td>
+          <td class="pg-num">{{ l.atteints }} / {{ l.nb_ind }}</td>
+          <td class="pg-num">{{ l.anomalies if l.anomalies is not none else '—' }}</td>
+          <td class="small ton-{{ l.ton }}" style="white-space: normal; min-width: 260px">{{ l.diagnostic }}</td>
+        </tr>{% else %}<tr><td colspan="6">{{ pg.vide() }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    {% endcall %}
+    <div class="sv-grille">
+      {% call pg.carte('Plans d’action en retard') %}
+        {% for p in s.retards %}<div class="d-flex justify-content-between gap-2 py-1 border-bottom small">
+          <span><span class="pg-ref">{{ p.reference }}</span> {{ p.nom }}</span><span class="text-danger text-nowrap">échéance {{ pg.date(p.date_fin_prevue) }}</span></div>
+        {% else %}{{ pg.vide('Aucun plan d’action en retard.', 'fa-circle-check') }}{% endfor %}
+      {% endcall %}
+      {% call pg.carte('Risques insuffisamment maîtrisés') %}
+        {% for r in s.insuffisants %}<div class="py-1 border-bottom small"><span class="pg-ref">{{ r.reference }}</span> {{ r.intitule }}</div>
+        {% else %}{{ pg.vide('Aucun risque budgétaire insuffisamment maîtrisé.', 'fa-circle-check') }}{% endfor %}
+      {% endcall %}
+    </div>
+  {% else %}
+    <p class="small text-secondary"><i class="fas fa-eye-slash me-1"></i>Partage en synthèse : le détail des programmes, des plans d’action et des risques reste dans l’espace de l’organisation.</p>
+  {% endif %}
+</div>
+{% endblock %}

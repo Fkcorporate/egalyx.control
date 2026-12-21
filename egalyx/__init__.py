@@ -106,6 +106,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
         _journal(f"⚠️ Formation à la conformité non chargée : {e}")
     from egalyx import budget
     budget.enregistrer(app)                         # contrôle budgétaire (finances publiques), module sur activation du super admin
+    from egalyx import supervision
+    supervision.enregistrer(app)                    # supervision consolidée (plusieurs organisations), module sur activation
     from egalyx import options_client
     options_client.enregistrer(app)                 # options réservées au super admin (pont budget → audit, vocabulaire « Inspection »…)
     from egalyx import excellence

@@ -14,7 +14,9 @@ administration centrale + 5 directions régionales (chacune avec 2 services). El
   - l'e-learning : module ouvert, formations du secteur public installées, parcours finances publiques ciblé par fonction,
     une campagne en retard, une formation corrective lancée suite à une non-conformité ;
   - le contrôle budgétaire : module attribué, 3 programmes, export d'exécution fictif contrôlé (anomalies placées),
-    indicateurs par programme, cartographie des risques budgétaires.
+    indicateurs par programme, cartographie des risques budgétaires ;
+  - le contrôle interne budgétaire : risques budgétaires évalués à partir des anomalies, dispositifs évalués,
+    plans d’action et campagne de contrôle terminée.
 
 Toutes les données (noms, chiffres, constats) sont fictives. Même mécanique que egalyx/demo.py :
 chaque partie dans sa propre transaction imbriquée ; une partie qui échoue n'empêche pas les autres.
@@ -601,6 +603,36 @@ def creer_demo_ministere(db, graine=11):
                 'options « budget → audit », pilotage, incidents, formation, notifications, assistant et vocabulaire « Inspection » activées')
     etape('Contrôle budgétaire', controle_budgetaire)
 
+    # ---------------------------------------------------------------- contrôle interne budgétaire (risques évalués à partir des anomalies)
+    def controle_interne_budgetaire():
+        if not _sur(M, 'ImportExecutionBudgetaire') or not _sur(M, 'CampagneEvaluation'):
+            return 'ignoré (module absent de cette version)'
+        return evaluer_controle_interne_budgetaire(M, cid, qualite_id, insp_id,
+                                                   direction_id=getattr(ctx.get('dirs_c', {}).get(CENTRALES[2]), 'id', None))
+    etape('Contrôle interne budgétaire', controle_interne_budgetaire)
+
+    # ---------------------------------------------------------------- campagnes des cartographies régionales
+    def campagnes_cartographies():
+        """Rattache la dernière évaluation de chaque risque à une campagne : sinon la page de la cartographie affiche « À évaluer »."""
+        if not _sur(M, 'CampagneEvaluation'):
+            return 'ignoré'
+        nb_c = nb_e = 0
+        for c in M.Cartographie.query.filter_by(client_id=cid).all():
+            if (c.nom or '').lower().startswith('risques budgétaires'):
+                continue
+            camp = M.CampagneEvaluation(cartographie_id=c.id, nom=f'Campagne {maintenant:%m/%Y}', statut='en_cours', client_id=cid,
+                                        description='Campagne de démonstration.', date_debut=(maintenant - timedelta(days=20)).date(),
+                                        created_by=admin_id)
+            db.session.add(camp); db.session.flush(); nb_c += 1
+            for r in M.Risque.query.filter_by(cartographie_id=c.id).all():
+                ev = M.EvaluationRisque.query.filter_by(risque_id=r.id).order_by(M.EvaluationRisque.created_at.desc()).first()
+                if ev is not None and ev.campagne_id is None:
+                    ev.campagne_id, ev.campagne_nom = camp.id, camp.nom
+                    nb_e += 1
+        db.session.flush()
+        return f'{nb_c} campagnes en cours, {nb_e} évaluations rattachées'
+    etape('Campagnes des cartographies', campagnes_cartographies)
+
     # ---------------------------------------------------------------- performance des programmes (option du super admin)
     def performance_programmes():
         if not _sur(M, 'ObjectifPerformance') or not _sur(M, 'ProgrammeBudgetaire'):
@@ -616,3 +648,96 @@ def creer_demo_ministere(db, graine=11):
 
     db.session.commit()
     return client, identifiants, rapport
+
+
+# ====================================================================== contrôle interne budgétaire (réutilisé par la démo supervision)
+def evaluer_controle_interne_budgetaire(M, cid, evaluateur_id, valideur_id=None, direction_id=None, nb_plans=3, retard_plans=False):
+    """Évalue les risques de la cartographie « Risques budgétaires » à partir des anomalies du dernier contrôle de l'exécution :
+    un risque touché par des anomalies voit sa probabilité monter et sa maîtrise baisser. Évalue les dispositifs, ouvre des
+    plans d'action sur les risques les plus touchés et enregistre une campagne de contrôle terminée. Renvoie le résumé."""
+    from egalyx import budget_donnees as bd
+    db = M.db
+    imp = M.ImportExecutionBudgetaire.query.filter_by(client_id=cid, statut='analyse').order_by(M.ImportExecutionBudgetaire.id.desc()).first()
+    carto = M.Cartographie.query.filter(M.Cartographie.client_id == cid, M.Cartographie.nom.ilike('Risques budgétaires%')).first()
+    if imp is None or carto is None:
+        return 'ignoré (pas d’exécution analysée ou pas de cartographie budgétaire)'
+    exo = imp.exercice or (date.today().year - 1)
+    anomalies = {code: int((v or {}).get('nb') or 0) for code, v in (imp.resultats or {}).items()}
+    tests_du_risque = {code: set(tests) for code, _c, _i, _ca, _cs, _im, _p, _ct, tests in bd.RISQUES}
+    for code_t, v in (imp.resultats or {}).items():           # chaque test déclare aussi le risque qu'il couvre
+        if (v or {}).get('risque'):
+            tests_du_risque.setdefault(v['risque'], set()).add(code_t)
+    cree_le = datetime.combine(date(exo, 12, 31), datetime.min.time())
+    camp = M.CampagneEvaluation(cartographie_id=carto.id, nom=f'Contrôle interne budgétaire {exo}', statut='en_cours', client_id=cid,
+                                description=f'Évaluation des risques de la chaîne de la dépense, éclairée par le contrôle de l’exécution {exo}.',
+                                date_debut=date(exo, 12, 1), created_by=evaluateur_id)
+    db.session.add(camp)
+    db.session.flush()
+    progs = M.ProgrammeBudgetaire.query.filter_by(client_id=cid).order_by(M.ProgrammeBudgetaire.code).all()
+    resp = [p.responsable_id for p in progs if p.responsable_id] or [evaluateur_id]
+    risques = M.Risque.query.filter_by(cartographie_id=carto.id).order_by(M.Risque.reference).all()
+    TXT_I = {'negligeable': 1, 'mineur': 2, 'modere': 3, 'majeur': 4, 'critique': 5}
+    TXT_P = {'tres_rare': 1, 'rare': 2, 'possible': 3, 'probable': 4, 'frequente': 5}
+    touches = []
+    for k, r in enumerate(risques):
+        code = (r.reference or '').split('-' + str(cid))[0]
+        n = sum(anomalies.get(t, 0) for t in tests_du_risque.get(code, []))
+        i_ = TXT_I.get(r.impact, 3)
+        p_ = min(5, TXT_P.get(r.probabilite, 3) + (2 if n >= 5 else 1 if n else 0))
+        maitrise = 2 if n >= 5 else 3 if n else 4
+        qui = resp[k % len(resp)]
+        db.session.add(M.EvaluationRisque(
+            risque_id=r.id, client_id=cid, campagne_id=camp.id, campagne_nom=camp.nom,
+            impact_pre=i_, probabilite_pre=p_, niveau_maitrise_pre=maitrise,
+            impact_conf=i_, probabilite_conf=p_, niveau_maitrise_conf=maitrise, statut_validation='valide',
+            evaluateur_final_id=evaluateur_id, referent_pre_evaluation_id=qui, date_pre_evaluation=cree_le, date_confirmation=cree_le,
+            created_at=cree_le, type_evaluation='confirmation'))
+        for d in M.DispositifMaitrise.query.filter_by(risque_id=r.id).all():
+            d.responsable_id = qui
+            d.efficacite_attendue = 4
+            d.efficacite_reelle = 2 if n >= 5 else 3 if n else 4
+            d.couverture = 60 if n >= 5 else 80 if n else 95
+            d.date_derniere_verification = date(exo, 12, 15)
+            d.prochaine_verification = date(exo + 1, 6, 30)
+            d.commentaire_evaluation = (f'{n} anomalie(s) relevée(s) par le contrôle automatique de l’exécution {exo} : '
+                                        'le dispositif ne fonctionne pas comme prévu.' if n else
+                                        f'Aucune anomalie relevée sur l’exécution {exo}.')
+        if n:
+            touches.append((n, r))
+    db.session.flush()
+    touches.sort(key=lambda x: -x[0])
+    avancements = [(35, 'en_cours', 'haute'), (10, 'en_cours', 'haute'), (0, 'en_attente', 'moyenne'), (0, 'en_attente', 'moyenne')]
+    nb_pa = 0
+    for j, (n, r) in enumerate(touches[:nb_plans]):
+        pct, statut, prio = avancements[j % len(avancements)]
+        disp = M.DispositifMaitrise.query.filter_by(risque_id=r.id).order_by(M.DispositifMaitrise.id).first()
+        echeance = max(date(exo + 1, 6, 30), date.today() + timedelta(days=45 + 15 * j)) if not retard_plans else (date.today() - timedelta(days=20 + 15 * j))
+        db.session.add(M.PlanAction(
+            reference=f'PA-CIB-{exo}-{j + 1:02d}', nom=f'Renforcer la maîtrise : {r.intitule}'[:200],
+            description=(f'{n} anomalie(s) relevée(s) sur l’exécution {exo}. Actions : rappel des règles aux gestionnaires de crédits, '
+                         'contrôle de second niveau mensuel par le responsable de la fonction financière, revue trimestrielle en comité.'),
+            date_debut=date(exo + 1, 1, 15), date_fin_prevue=echeance, statut=statut, pourcentage_realisation=pct,
+            priorite=prio, risque_id=r.id, dispositif_id=getattr(disp, 'id', None), responsable_id=resp[j % len(resp)],
+            created_by=evaluateur_id, client_id=cid))
+        nb_pa += 1
+    nb_cc = 0
+    if _sur(M, 'CampagneControle'):
+        ctrl = int(imp.nb_lignes or 0)
+        ano = int(imp.nb_anomalies or 0)
+        motifs = [f'{v.get("titre") or c} : {v.get("nb")}' for c, v in sorted((imp.resultats or {}).items(), key=lambda x: -int((x[1] or {}).get('nb') or 0))
+                  if int((v or {}).get('nb') or 0)][:8]
+        c = M.CampagneControle(
+            reference=f'CCB-{exo}-01', nom=f'Contrôle interne budgétaire — engagements {exo}', statut='termine',
+            description='Contrôle de 100 % des engagements de l’exercice à partir de l’export du système d’exécution budgétaire.',
+            date_debut=date(exo + 1, 1, 5), date_fin=date(exo + 1, 1, 20), volume_previsionnel=ctrl, nb_dossiers_prevus=ctrl,
+            nb_dossiers_controles=ctrl, nb_anomalies=ano, nb_conformes=max(0, ctrl - ano), motifs_anomalie=motifs,
+            createur_id=evaluateur_id, valideur_id=valideur_id or evaluateur_id, client_id=cid, direction_id=direction_id)
+        for champ, val in (('taux_conformite', round(100 * (ctrl - ano) / ctrl, 2) if ctrl else 0),
+                           ('conclusion', f'Les anomalies relevées sont rattachées aux risques budgétaires ; {nb_pa} plan(s) d’action ouvert(s).')):
+            if hasattr(c, champ):
+                setattr(c, champ, val)
+        db.session.add(c)
+        nb_cc = 1
+    db.session.flush()
+    return (f'{len(risques)} risques budgétaires évalués (campagne « {camp.nom} »), dispositifs évalués selon les anomalies, '
+            f'{nb_pa} plans d’action, {nb_cc} campagne de contrôle terminée')

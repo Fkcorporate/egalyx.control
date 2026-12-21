@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Groupes de supervision{% endblock %}
+{% block styles %}{{ pg.styles() }}{% endblock %}
+{% block content %}
+<div class="container-fluid" style="max-width: 1180px;">
+  {% call pg.entete('Groupes de supervision', 'fa-sitemap', 'Super admin · une organisation « superviseur » voit, en lecture seule, les synthèses des organisations rattachées') %}{% endcall %}
+
+  {% call pg.carte('Créer un groupe') %}
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="creer_groupe">
+    <div class="col-md-4"><label class="form-label small" for="nom">Nom du groupe</label>
+      <input class="form-control form-control-sm" id="nom" name="nom" required placeholder="Ministères pilotes — budget-programmes"></div>
+    <div class="col-md-4"><label class="form-label small" for="sup">Organisation superviseur</label>
+      <select class="form-select form-select-sm" id="sup" name="superviseur_id" required>
+        <option value="">Choisir…</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><div class="form-check small"><input class="form-check-input" type="checkbox" id="am" name="activer_module" value="1" checked>
+      <label class="form-check-label" for="am">Activer le module pour elle</label></div></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="fas fa-plus me-1"></i>Créer</button></div>
+  </form>
+  {% endcall %}
+
+  {% for g in groupes %}
+  {% call pg.carte(g.nom) %}
+    <p class="small mb-2">Superviseur : <b>{{ noms.get(g.client_superviseur_id, '?') }}</b>
+      {% if not module_actif(g.client_superviseur_id) %}<span class="badge text-bg-warning ms-1">module non activé pour cette organisation</span>{% endif %}
+      {% if not g.actif %}<span class="badge text-bg-secondary ms-1">groupe désactivé</span>{% endif %}
+      <form method="post" class="d-inline ms-2"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="basculer_groupe"><input type="hidden" name="groupe_id" value="{{ g.id }}">
+        <button class="btn btn-link btn-sm p-0">{{ 'Désactiver' if g.actif else 'Réactiver' }}</button></form></p>
+    <table class="pg-table mb-3">
+      <thead><tr><th>Organisation membre</th><th>Nom affiché</th><th>Partage</th><th></th></tr></thead>
+      <tbody>
+      {% for mb in composition[g.id] if mb.actif %}
+        <tr><td>{{ noms.get(mb.client_id, '?') }}</td><td>{{ mb.libelle or '—' }}</td>
+          <td><form method="post" class="d-flex gap-1"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="niveau"><input type="hidden" name="membre_id" value="{{ mb.id }}">
+            <select class="form-select form-select-sm" name="niveau" onchange="this.form.submit()" aria-label="Niveau de partage">{% for k, v in NIVEAUX.items() %}<option value="{{ k }}" {{ 'selected' if mb.niveau == k }}>{{ v }}</option>{% endfor %}</select></form></td>
+          <td class="text-end"><form method="post" onsubmit="return confirm('Retirer cette organisation du groupe ? Plus aucune synthèse ne sera partagée.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="retirer"><input type="hidden" name="membre_id" value="{{ mb.id }}">
+            <button class="btn btn-sm btn-outline-danger">Retirer</button></form></td></tr>
+      {% else %}<tr><td colspan="4">{{ pg.vide('Aucune organisation rattachée.') }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <form method="post" class="row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ajouter_membre"><input type="hidden" name="groupe_id" value="{{ g.id }}">
+      <div class="col-md-4"><label class="form-label small">Rattacher une organisation</label>
+        <select class="form-select form-select-sm" name="client_id" required><option value="">Choisir…</option>
+          {% for c in clients if c.id != g.client_superviseur_id %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Nom affiché (facultatif)</label><input class="form-control form-control-sm" name="libelle" placeholder="Ministère B · Santé"></div>
+      <div class="col-md-3"><label class="form-label small">Partage</label><select class="form-select form-select-sm" name="niveau">{% for k, v in NIVEAUX.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Rattacher</button></div>
+    </form>
+  {% endcall %}
+  {% else %}
+  {% call pg.carte() %}{{ pg.vide('Aucun groupe de supervision.', 'fa-sitemap') }}{% endcall %}
+  {% endfor %}
+</div>
+{% endblock %}

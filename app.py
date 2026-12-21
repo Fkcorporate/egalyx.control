@@ -18519,6 +18519,8 @@ def gestionnaire_gerer_permissions(id):
         ('can_manage_formation_conformite', 'Gérer les formations à la conformité'),
         ('can_view_budget', 'Voir le contrôle budgétaire'),
         ('can_manage_budget', 'Gérer le contrôle budgétaire'),
+        ('can_view_supervision', 'Voir la supervision consolidée'),
+        ('can_manage_supervision', 'Supervision : valider les RAP et relancer'),
         ('can_view_rapport_comite', "Rapport au comité d'audit"),
         ('can_sign_documents', 'Signer les documents'),
 

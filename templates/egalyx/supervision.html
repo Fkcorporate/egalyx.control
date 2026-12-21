@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import "_macros/page.html" as pg %}
+{% block title %}Supervision consolidée{% endblock %}
+{% block styles %}{{ pg.styles() }}
+<style>
+  .sv .sv-pct { display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
+  .sv .sv-pct .b { width: 54px; height: 6px; background: var(--bs-tertiary-bg); border-radius: 3px; overflow: hidden; }
+  .sv .sv-pct .b > span { display: block; height: 100%; }
+  .sv .sv-pct b { min-width: 2.8rem; text-align: right; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .sv .sv-tab th { white-space: normal; line-height: 1.25; vertical-align: bottom; font-size: .68rem; }
+  .sv .sv-tab td { white-space: nowrap; }
+  .sv .sv-tab td:last-child { white-space: normal; min-width: 9rem; }
+  @media (max-width: 575.98px) { .sv .pg-kpis { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; } .sv .pg-kpis > * { min-width: 0; margin: 0; } }
+  .sv .sv-tab .sv-nom { white-space: normal; min-width: 12rem; }
+  .sv .sv-nom a { font-weight: 700; color: var(--bs-body-color); }
+  .sv .sv-nom small { display: block; color: var(--bs-secondary-color); }
+  .sv .sv-rap { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 700; }
+  .sv .sv-rap.valide { background: #dcfce7; color: #15803d; } .sv .sv-rap.soumis { background: #dbeafe; color: #1d4ed8; }
+  .sv .sv-rap.cours { background: #fef3c7; color: #b45309; } .sv .sv-rap.non { background: #fee2e2; color: #b91c1c; }
+  .sv .sv-diag { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; }
+  .sv .sv-diag i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .sv .sv-alerte { color: #dc2626; font-weight: 700; }
+  .sv .sv-grille { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1rem; }
+  .sv .sv-cib { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 3rem; gap: .75rem; align-items: center; padding: .4rem 0; }
+  .sv .sv-seg { display: flex; height: 13px; border-radius: 7px; overflow: hidden; background: var(--bs-tertiary-bg); }
+  .sv .sv-leg { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .78rem; color: var(--bs-secondary-color); margin-top: .5rem; }
+  .sv .sv-leg span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; background: var(--c); vertical-align: -1px; }
+  .sv .sv-point { display: flex; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--bs-border-color); }
+  .sv .sv-point:last-child { border-bottom: 0; }
+  .sv .sv-point .ic { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .sv .sv-point .ic.rouge { background: #fee2e2; color: #dc2626; } .sv .sv-point .ic.orange { background: #fef3c7; color: #b45309; }
+  .sv .sv-point .ic.bleu { background: #dbeafe; color: #1d4ed8; }
+  .sv .sv-point b { display: block; font-size: .88rem; } .sv .sv-point span { color: var(--bs-secondary-color); font-size: .8rem; }
+  @media (max-width: 991.98px) { .sv .sv-grille { grid-template-columns: 1fr; } }
+  @media (max-width: 767.98px) {
+    .sv .sv-tab thead { display: none; }
+    .sv .sv-tab, .sv .sv-tab tbody { display: block; }
+    .sv .sv-tab tr { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .9rem; padding: .8rem 0; border-bottom: 1px solid var(--bs-border-color); }
+    .sv .sv-tab td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; white-space: normal; min-width: 0 !important; }
+    .sv .sv-tab td.sv-nom { grid-column: 1 / -1; margin-bottom: .2rem; }
+    .sv .sv-tab td[data-l]::before { content: attr(data-l); display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); }
+    .sv .sv-pct b { min-width: 0; text-align: left; }
+    .sv .sv-cib { grid-template-columns: 1fr 3rem; gap: .3rem .75rem; }
+    .sv .sv-cib .sv-seg { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media print { .sv .no-print { display: none !important; } }
+</style>{% endblock %}
+{% macro pct(v, couleur=none) -%}
+  {%- if v is none -%}<span class="text-secondary">—</span>{%- else -%}
+  {%- set c = couleur or ('#16a34a' if v >= 75 else '#f59e0b' if v >= 50 else '#dc2626') -%}
+  <span class="sv-pct"><span class="b"><span style="width: {{ [[v, 0]|max, 100]|min }}%; background: {{ c }}"></span></span><b>{{ v|round|int }} %</b></span>
+  {%- endif -%}
+{%- endmacro %}
+{% block content %}
+<div class="container-fluid sv" data-sans-masquage style="max-width: 1480px;">
+  {% call pg.entete('Supervision consolidée', 'fa-sitemap', (groupe.nom ~ ' · exercice ' ~ exercice) if groupe else 'Aucun groupe de supervision') %}
+    {% if groupe %}
+    <form method="get" class="d-flex gap-2 no-print">
+      {% if groupes|length > 1 %}
+      <label class="visually-hidden" for="g">Groupe</label>
+      <select class="form-select form-select-sm" id="g" name="groupe" onchange="this.form.submit()">
+        {% for g in groupes %}<option value="{{ g.id }}" {{ 'selected' if g.id == groupe.id }}>{{ g.nom }}</option>{% endfor %}
+      </select>
+      {% else %}<input type="hidden" name="groupe" value="{{ groupe.id }}">{% endif %}
+      <label class="visually-hidden" for="ex">Exercice</label>
+      <select class="form-select form-select-sm" id="ex" name="exercice" onchange="this.form.submit()">
+        {% for e in exercices %}<option value="{{ e }}" {{ 'selected' if e == exercice }}>Exercice {{ e }}</option>{% endfor %}
+      </select>
+    </form>
+    <a class="btn btn-sm btn-outline-success no-print" href="{{ url_for('supervision.export_excel', groupe=groupe.id, exercice=exercice) }}"><i class="fas fa-file-excel me-1"></i>Excel</a>
+    <button class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
+    {% endif %}
+  {% endcall %}
+
+  {% if not groupe %}
+    {% call pg.carte() %}{{ pg.vide('Aucune organisation n’est encore rattachée à votre supervision. Le rattachement est fait par l’éditeur, à votre demande.', 'fa-sitemap') }}{% endcall %}
+  {% else %}
+  {% set T = c.total %}
+  <p class="small text-secondary mt-n2 mb-3"><i class="fas fa-lock me-1"></i>Lecture seule. Les chiffres sont recalculés à chaque affichage à partir des données de chaque organisation ; aucune donnée n’est copiée.</p>
+  <div class="pg-kpis">
+    {{ pg.kpi('Organisations · programmes', T.membres ~ ' · ' ~ T.programmes) }}
+    {{ pg.kpi('Crédits payés', (T.execution|round|int ~ ' %') if T.execution is not none else '—') }}
+    {{ pg.kpi('Cibles atteintes', (T.taux_atteints|round|int ~ ' %') if T.taux_atteints is not none else '—', '#b45309' if T.taux_atteints is not none and T.taux_atteints < 75 else none) }}
+    {{ pg.kpi('Indicateurs renseignés', T.renseignes ~ ' / ' ~ T.indicateurs) }}
+    {{ pg.kpi('RAP ' ~ exercice ~ ' validés', T.rap.valide ~ ' / ' ~ T.membres) }}
+    {{ pg.kpi('Plans d’action en retard', T.plans_retard ~ ' / ' ~ T.plans_ouverts, '#dc2626' if T.plans_retard else '#15803d') }}
+  </div>
+
+  {% call pg.carte('Situation par organisation', 'Cliquer sur une organisation ouvre sa fiche') %}
+  <div class="table-responsive">
+    <table class="pg-table sv-tab">
+      <thead><tr><th>Organisation</th><th class="pg-num">Programmes</th><th>Crédits payés</th><th>Cibles atteintes</th><th class="pg-num">Indicateurs renseignés</th>
+        <th class="pg-num">Risques budgétaires évalués</th><th class="pg-num">Anomalies d’exécution</th><th class="pg-num">Plans d’action en retard</th><th>RAP {{ exercice }}</th><th>Diagnostic</th></tr></thead>
+      <tbody>
+      {% for mb, cl, s in c.lignes %}
+        <tr>
+          <td class="sv-nom"><a href="{{ url_for('supervision.organisation', cid_membre=cl.id, exercice=exercice) }}">{{ mb.libelle or cl.nom }}</a>
+            <small>{{ 'Partage détaillé' if mb.niveau == 'detail' else 'Synthèse' }}</small></td>
+          <td data-l="Programmes" class="pg-num">{{ s.programmes }}</td>
+          <td data-l="Crédits payés">{{ pct(s.execution, '#2563eb') }}</td>
+          <td data-l="Cibles atteintes">{{ pct(s.taux_atteints) }}</td>
+          <td data-l="Indicateurs renseignés" class="pg-num">{% if s.indicateurs %}{{ s.renseignes }}/{{ s.indicateurs }}{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+          <td data-l="Risques évalués" class="pg-num">{% if s.cib.total %}{{ s.cib.evalues }}/{{ s.cib.total }}{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+          <td data-l="Anomalies" class="pg-num {{ 'sv-alerte' if s.anomalies_elevees }}" title="{{ s.anomalies }} anomalie(s) sur {{ s.lignes_controlees or '—' }} engagement(s) contrôlé(s)">{{ s.anomalies if s.anomalies is not none else '—' }}</td>
+          <td data-l="Plans en retard" class="pg-num {{ 'sv-alerte' if s.plans_retard }}">{{ s.plans_retard }}</td>
+          <td data-l="RAP">{% set R = RAP[s.rap] %}<span class="sv-rap {{ R[1] }}">{{ R[0] }}</span></td>
+          <td data-l="Diagnostic">{% set D = DIAG[s.categorie] %}<span class="sv-diag"><i style="background: {{ D[1] }}"></i>{{ D[0] }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endcall %}
+
+  <div class="sv-grille">
+    {% call pg.carte('Avancement du contrôle interne budgétaire', 'Risques budgétaires évalués, par niveau de maîtrise') %}
+      {% for mb, cl, s in c.cib_ordre %}
+      {% set n = s.cib.total %}
+      <div class="sv-cib">
+        <b class="small">{{ mb.libelle or cl.nom }}</b>
+        <div class="sv-seg" title="{{ s.cib.maitrise }} maîtrisé(s), {{ s.cib.partielle }} partiellement, {{ s.cib.insuffisante }} insuffisamment, {{ n - s.cib.evalues }} non évalué(s)">
+          <span style="width: {{ 100 * s.cib.maitrise / n }}%; background: #16a34a"></span>
+          <span style="width: {{ 100 * s.cib.partielle / n }}%; background: #f59e0b"></span>
+          <span style="width: {{ 100 * s.cib.insuffisante / n }}%; background: #dc2626"></span>
+        </div>
+        <span class="small text-end">{{ s.cib_taux|round|int }} %</span>
+      </div>
+      {% else %}{{ pg.vide('Aucune cartographie des risques budgétaires dans les organisations rattachées.') }}{% endfor %}
+      <div class="sv-leg"><span style="--c:#16a34a">Maîtrisés</span><span style="--c:#f59e0b">Maîtrise partielle</span><span style="--c:#dc2626">Maîtrise insuffisante</span><span style="--c:var(--bs-tertiary-bg)">Non évalués</span></div>
+    {% endcall %}
+
+    {% call pg.carte('Points d’attention', 'Recalculés à chaque affichage') %}
+      {% for p in c.points[:8] %}
+      <div class="sv-point">
+        <div class="ic {{ p[1] }}"><i class="fas {{ p[2] }}"></i></div>
+        <div><b><a class="text-reset" href="{{ url_for('supervision.organisation', cid_membre=p[5], exercice=exercice) }}">{{ p[3] }}</a></b><span>{{ p[4] }}</span></div>
+      </div>
+      {% else %}{{ pg.vide('Rien à signaler pour cet exercice.', 'fa-circle-check') }}{% endfor %}
+    {% endcall %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

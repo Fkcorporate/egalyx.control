@@ -37,6 +37,24 @@
     <button class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimer</button>
   {% endcall %}
 
+  {% set SUP = supervision_partage(exercice=exercice) if supervision_partage is defined else none %}
+  {% if SUP %}
+  <div class="alert alert-light border small no-print" role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem;">
+    <div style="display: flex; gap: .6rem; align-items: flex-start; flex: 1 1 420px; min-width: 0;">
+      <i class="fas fa-sitemap text-primary mt-1"></i>
+      <span>Vos synthèses sont partagées, en lecture seule, avec
+        {% for nom, niveau in SUP.superviseurs %}<b>{{ nom }}</b> ({{ 'partage détaillé' if niveau.startswith('D') else 'synthèse chiffrée' }}){{ ', ' if not loop.last }}{% endfor %}.
+        RAP {{ exercice }} : <b>{{ SUP.rap_libelle }}</b>{% if SUP.etat and SUP.etat.commentaire and SUP.rap == 'renvoye' %} — commentaire du superviseur : « {{ SUP.etat.commentaire }} »{% endif %}.</span>
+    </div>
+    {% if gerer and SUP.rap in ('non_commence', 'en_cours', 'renvoye') %}
+    <form method="post" action="{{ url_for('supervision.soumettre_rap') }}" class="ms-auto m-0" onsubmit="return confirm('Soumettre le rapport annuel de performance {{ exercice }} ? Le superviseur sera prévenu et pourra le valider ou le renvoyer avec un commentaire.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="exercice" value="{{ exercice }}">
+      <button class="btn btn-sm btn-primary"><i class="fas fa-paper-plane me-1"></i>Soumettre le RAP {{ exercice }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
   {% set T = tb.total %}
   <div class="pg-kpis">
     {{ pg.kpi('Programmes', T.programmes) }}
