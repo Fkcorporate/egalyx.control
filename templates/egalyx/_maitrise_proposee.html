@@ -1,0 +1,82 @@
+{#- Encadré « proposition de l'outil » pour la note de maîtrise d'un risque budgétaire (option budget_maitrise_proposee).
+    Paramètres : risque, champ (nom du champ de la note dans ce formulaire), ev (évaluation en cours, facultatif). -#}
+{%- set _mp = maitrise_proposee(risque) if maitrise_proposee is defined else none -%}
+{%- if _mp -%}
+<div class="eg-mp" data-eg-mp data-note="{{ _mp.note or '' }}" data-champ="{{ champ }}">
+  <div class="eg-mp-tete">
+    <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+    {% if _mp.note %}
+      <span>Proposition de l’outil : <strong>{{ _mp.note }}/5 — {{ _mp.libelle }}</strong></span>
+      <button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-eg-mp-reprendre>Reprendre la proposition</button>
+    {% else %}
+      <span>Pas de proposition de l’outil pour ce risque</span>
+    {% endif %}
+  </div>
+  <p class="eg-mp-motif">{{ _mp.motif }}</p>
+  {% if _mp.elements %}<ul class="eg-mp-elements">{% for e in _mp.elements %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if _mp.note %}
+  <label class="eg-mp-label" for="jm-{{ champ }}">Justification de l’écart <span class="text-secondary">(obligatoire si vous retenez une autre note)</span></label>
+  <textarea class="form-control form-control-sm" id="jm-{{ champ }}" name="justification_maitrise" rows="2" maxlength="2000"
+            placeholder="Ex. : contrôle testé sur 30 dossiers sans écart ; les anomalies du fichier sont des régularisations justifiées."></textarea>
+  <div class="eg-mp-alerte" hidden><i class="fas fa-triangle-exclamation me-1"></i>Note différente de la proposition : la justification est obligatoire.</div>
+  {% endif %}
+  {%- set _h = maitrise_proposee_historique(ev) if ev is defined and ev else [] -%}
+  {% if _h %}
+  <details class="eg-mp-hist"><summary>Historique ({{ _h|length }})</summary>
+    <ul>{% for x in _h|reverse %}<li>{{ x.le[:10] }} · {{ {'pre': 'pré-évaluation', 'val': 'validation', 'conf': 'confirmation'}.get(x.phase, x.phase) }} :
+      proposée {{ x.proposee }}/5, retenue {{ x.retenue }}/5{% if x.justification %} — « {{ x.justification }} »{% endif %}{% if x.par %} ({{ x.par }}){% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</div>
+{%- if not _eg_mp_script_inclus -%}
+<style>
+  .eg-mp { border: 1px solid #c7d7f5; background: #f4f8ff; border-radius: 10px; padding: .75rem .9rem; margin: .75rem 0; font-size: .875rem; color: #1b2333; }
+  .eg-mp-tete { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .eg-mp-tete > i { color: #0b5fd3; }
+  .eg-mp-motif { margin: .35rem 0 .25rem; }
+  .eg-mp-elements { margin: 0 0 .5rem; padding-left: 1.1rem; color: #475569; font-size: .8125rem; }
+  .eg-mp-label { font-size: .8125rem; font-weight: 600; margin-bottom: .2rem; }
+  .eg-mp-alerte { color: #b45309; font-size: .8125rem; margin-top: .25rem; }
+  .eg-mp-hist { margin-top: .5rem; font-size: .8125rem; color: #475569; }
+  .eg-mp-hist ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+  html[data-bs-theme="dark"] .eg-mp, html.theme-sombre .eg-mp { background: rgba(11,95,211,.12); border-color: rgba(11,95,211,.4); color: inherit; }
+</style>
+<script>
+(function () {
+  function valeur(form, champ) {
+    var el = form.querySelector('[name="' + champ + '"]');
+    return el ? parseInt(el.value || '0', 10) : 0;
+  }
+  function brancher(box) {
+    if (box.dataset.egMpPret) return; box.dataset.egMpPret = '1';
+    var form = box.closest('form'), note = parseInt(box.dataset.note || '0', 10), champ = box.dataset.champ;
+    if (!form || !note) return;
+    var alerte = box.querySelector('.eg-mp-alerte'), zone = box.querySelector('textarea');
+    function verifier() {
+      var v = valeur(form, champ);
+      var ecart = v && v !== note;
+      if (alerte) alerte.hidden = !ecart;
+      if (zone) zone.required = !!ecart;
+    }
+    var bouton = box.querySelector('[data-eg-mp-reprendre]');
+    if (bouton) bouton.addEventListener('click', function () {
+      var el = form.querySelector('[name="' + champ + '"]');
+      if (!el) return;
+      if (el.tagName === 'SELECT') { el.value = String(note); el.dispatchEvent(new Event('change', { bubbles: true })); }
+      else {
+        var item = form.querySelector('[data-type="maitrise"][data-value="' + note + '"]');
+        if (item) item.click();
+        el.value = String(note);
+      }
+      verifier();
+    });
+    form.addEventListener('change', verifier);
+    form.addEventListener('click', function () { setTimeout(verifier, 0); });
+    verifier();
+  }
+  function tout() { document.querySelectorAll('[data-eg-mp]').forEach(brancher); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tout); else tout();
+})();
+</script>
+{%- endif -%}
+{%- endif -%}

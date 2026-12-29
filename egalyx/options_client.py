@@ -47,6 +47,14 @@ OPTIONS = [
     ('budget_performance', 'Performance des programmes',
      'Objectifs et indicateurs de performance de chaque programme (référence, cible, réalisé), lecture croisée « exécution '
      'financière × performance × anomalies », projet de rapport annuel de performance en Word et export Excel.', ('controle_budgetaire',)),
+    ('budget_maitrise_proposee', 'Proposition de note de maîtrise',
+     'Pour les risques budgétaires : l’outil propose une note de maîtrise à partir des anomalies du dernier contrôle, des tests de '
+     'contrôle et des incidents, avec son explication. La personne qui évalue décide ; une note différente doit être justifiée, et '
+     'la note proposée, la note retenue et la justification sont tracées.', ('controle_budgetaire',)),
+    ('budget_import_connecteur', 'Import de l’exécution depuis une source',
+     'Lire l’export d’exécution budgétaire directement dans une source de l’analyse de données (serveur SFTP, lien https, '
+     'SharePoint / OneDrive, Google Drive, base de données en lecture seule), en un clic ou chaque nuit (commande '
+     '« flask budget-importer-sources »).', ('controle_budgetaire', 'analyse_donnees')),
     ('vocabulaire_inspection', 'Vocabulaire « Inspection »',
      'Dans les écrans de l’organisation, « audit interne » devient « inspection », « mission d’audit » « mission d’inspection », '
      '« auditeur » « inspecteur »… Les rapports PDF, exports et e-mails déjà produits ne changent pas.', ()),

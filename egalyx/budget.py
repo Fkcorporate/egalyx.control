@@ -116,7 +116,8 @@ def _json_sur(x):
 #   controles        : codes des contrôles choisis (None = tous)
 #   filtrage         : chacun ne voit que sa direction / son pôle (selon son périmètre d'accès), au lieu de tout le budget
 #   correspondance   : {id de direction: [valeurs de la colonne « Direction / région » du fichier]}
-DEFAUT_REGLAGES = {'controles_actifs': True, 'controles': None, 'filtrage': False, 'correspondance': {}}
+DEFAUT_REGLAGES = {'controles_actifs': True, 'controles': None, 'filtrage': False, 'correspondance': {}, 'seuil_maitrise': 15,
+                   'source_id': None, 'source_emplacement': ''}
 
 
 def reglages_org(cid):
@@ -479,27 +480,42 @@ def importer():
         flash('Fichier trop volumineux (25 Mo au maximum) : découpez-le par trimestre.', 'warning')
         return redirect(url_for('budget.accueil'))
     try:
-        entetes, _lignes, _infos = bm.lire(octets, fichier.filename)
-    except Exception as e:  # noqa: BLE001  — ErreurFichier : message clair pour l'utilisateur
-        flash(str(e) if 'Erreur' in type(e).__name__ else 'Le fichier n’a pas pu être lu.', 'danger')
+        imp = creer_import(cid, octets, fichier.filename, request.form.get('exercice', type=int), request.form.get('date_extraction'))
+    except ValueError as e:
+        flash(str(e), 'danger')
         return redirect(url_for('budget.accueil'))
-    try:
-        extraction = datetime.strptime(request.form.get('date_extraction') or '', '%Y-%m-%d').date()
-    except ValueError:
-        extraction = date.today()
-    exercice = request.form.get('exercice', type=int) or extraction.year
-    corr = bm.proposer(entetes)
-    imp = m.ImportExecutionBudgetaire(client_id=cid, exercice=exercice, nom_fichier=fichier.filename[:255],
-                                      empreinte=hashlib.sha256(octets).hexdigest(), date_extraction=extraction, statut='a_associer',
-                                      entetes=entetes, correspondance=corr, parametres={}, brut=_chiffrer(octets), created_by=current_user.id)
-    m.db.session.add(imp)
-    m.db.session.flush()
-    journaliser('budget_import', {'import': imp.id, 'fichier': imp.nom_fichier, 'empreinte': imp.empreinte}, client_id=cid)
-    if bm.manquants(corr):
+    if _bm().manquants(imp.correspondance or {}):
         m.db.session.commit()
         flash('Associez les colonnes de votre fichier avant de lancer le contrôle.', 'info')
         return redirect(url_for('budget.colonnes', imp_id=imp.id))
     return _lancer(imp, cid)
+
+
+def creer_import(cid, octets, nom_fichier, exercice=None, date_extraction=None, origine=None):
+    """Enregistre un fichier d'exécution (déposé ou lu par un connecteur) prêt à contrôler. ValueError si illisible."""
+    m, bm = _m(), _bm()
+    try:
+        entetes, _lignes, _infos = bm.lire(octets, nom_fichier)
+    except Exception as e:  # noqa: BLE001  — ErreurFichier : message clair pour l'utilisateur
+        raise ValueError(str(e) if 'Erreur' in type(e).__name__ else 'Le fichier n’a pas pu être lu.')
+    if isinstance(date_extraction, date):
+        extraction = date_extraction
+    else:
+        try:
+            extraction = datetime.strptime(date_extraction or '', '%Y-%m-%d').date()
+        except ValueError:
+            extraction = date.today()
+    exercice = exercice or extraction.year
+    corr = bm.proposer(entetes)
+    imp = m.ImportExecutionBudgetaire(client_id=cid, exercice=exercice, nom_fichier=(nom_fichier or 'execution.csv')[:255],
+                                      empreinte=hashlib.sha256(octets).hexdigest(), date_extraction=extraction, statut='a_associer',
+                                      entetes=entetes, correspondance=corr, parametres={},
+                                      brut=_chiffrer(octets), created_by=getattr(current_user, 'id', None))
+    m.db.session.add(imp)
+    m.db.session.flush()
+    journaliser('budget_import', dict({'import': imp.id, 'fichier': imp.nom_fichier, 'empreinte': imp.empreinte},
+                                      **({'source': origine} if origine else {})), client_id=cid)
+    return imp
 
 
 def _lancer(imp, cid):
@@ -662,6 +678,15 @@ def export(imp_id):
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
+def _seuil_saisi(valeur, precedent):
+    """Seuil d'alerte des propositions de note de maîtrise (% d'engagements en anomalie), entre 1 et 100."""
+    try:
+        v = float(str(valeur).replace(',', '.'))
+        return v if 1 <= v <= 100 else (precedent or 15)
+    except (TypeError, ValueError):
+        return precedent or 15
+
+
 @bp.route('/reglages', methods=['GET', 'POST'])
 @login_required
 def reglages_module():
@@ -680,7 +705,8 @@ def reglages_module():
                    'controles': (None if len(coches) == len(codes) else coches) if f.get('controles_actifs') == '1' else r.get('controles'),
                    'filtrage': f.get('filtrage') == '1',
                    'correspondance': {str(d.id): [v for v in f.getlist(f'dir_{d.id}') if v in valeurs] for d in directions}
-                   if f.get('correspondance_envoyee') == '1' else r.get('correspondance') or {}}
+                   if f.get('correspondance_envoyee') == '1' else r.get('correspondance') or {},
+                   'seuil_maitrise': _seuil_saisi(f.get('seuil_maitrise'), r.get('seuil_maitrise'))}
         changement_controles = (nouveau['controles_actifs'], nouveau['controles']) != (r.get('controles_actifs') is not False, r.get('controles'))
         enregistrer_reglages_org(cid, nouveau)
         relances = 0
@@ -697,10 +723,12 @@ def reglages_module():
         m.db.session.commit()
         flash('Réglages enregistrés.' + (f' {relances} contrôle(s) recalculé(s) avec votre choix.' if relances else ''), 'success')
         return redirect(url_for('budget.reglages_module'))
+    from egalyx.maitrise_proposee import option_active as _mp_active
     proposition = {d.id: sorted(valeurs_de_la_direction(r, d, valeurs)) for d in directions}
     return render_template('egalyx/budget_reglages.html', r=r, choisis=controles_choisis(r), TESTS=bm.TESTS, NIVEAUX=bm.NIVEAUX,
                            directions=directions, valeurs=valeurs, proposition=proposition,
-                           auto={d.id: str(d.id) not in (r.get('correspondance') or {}) for d in directions})
+                           auto={d.id: str(d.id) not in (r.get('correspondance') or {}) for d in directions},
+                           maitrise_proposee_active=_mp_active(cid))
 
 
 @bp.route('/cartographie', methods=['POST'])
@@ -749,11 +777,13 @@ def fr(x, decimales=0):
 
 
 def enregistrer(app):
-    from egalyx import budget_audit, budget_suites, budget_pilotage  # noqa: F401  — ajoutent leurs routes au blueprint
+    from egalyx import budget_audit, budget_suites, budget_pilotage, budget_connecteur  # noqa: F401  — ajoutent leurs routes au blueprint
     from egalyx import budget_performance       # performance des programmes (option budget_performance)
     from egalyx import budget_missions
     budget_missions.brancher()          # contrôles budgétaires dans l'analyse de données des missions (option)
     app.register_blueprint(bp)
+    budget_connecteur.enregistrer_cli(app)
+    app.jinja_env.globals['budget_source_contexte'] = budget_connecteur.contexte
     app.jinja_env.globals['budget_visible'] = visible
     app.jinja_env.globals['budget_fr'] = fr
     budget_suites.enregistrer(app)      # bouton « Former » (option budget_formation)

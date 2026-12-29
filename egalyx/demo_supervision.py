@@ -171,7 +171,7 @@ def creer_demo_supervision(db, graine=21):
                                 {'can_view_dashboard': True, 'can_view_budget': True, 'can_manage_budget': True,
                                  'can_view_action_plans': True, 'can_manage_action_plans': True, 'can_manage_risks': True})
             activer_module(c, 'controle_budgetaire', True)
-            options_client.definir(cid, dict(options_client.options(cid), budget_performance=True))
+            options_client.definir(cid, dict(options_client.options(cid), budget_performance=True, budget_maitrise_proposee=True))
             # programmes (mêmes codes que l'export d'exemple), libellés du secteur
             libelles = [P01[0]] + [x[0] for x in SECTEURS[secteur]]
             progs = []
@@ -197,6 +197,7 @@ def creer_demo_supervision(db, graine=21):
             db.session.add(imp)
             db.session.flush()
             budget.analyser(imp, admin.id)
+            budget.alimenter_indicateurs(imp, admin.id)
             budget.creer_cartographie(cid, admin.id)
             # performance : un objectif et deux indicateurs par programme, réalisés selon le profil
             blocs = [P01] + SECTEURS[secteur]
@@ -215,7 +216,25 @@ def creer_demo_supervision(db, graine=21):
                     n_ind += 1
             db.session.flush()
             # contrôle interne budgétaire
-            res_cib = evaluer_controle_interne_budgetaire(M, cid, rffim.id, admin.id, nb_plans=nb_plans, retard_plans=retard)
+            if lettre == 'A':                 # appétence au risque déclarée par la direction (Paramètres > Risques)
+                M.db.session.add(M.ParametresRisque(client_id=cid, appetence_score_net=10,
+                                                    appetence_declaration='Risque net accepté jusqu’à 10/25 sur la chaîne de la dépense.'))
+                M.db.session.flush()
+            res_cib = evaluer_controle_interne_budgetaire(M, cid, rffim.id, admin.id, nb_plans=nb_plans, retard_plans=retard,
+                                                          ecart_justifie=(lettre == 'C'))
+            # incidents déclarés depuis les anomalies graves (ministères en difficulté)
+            if retard:
+                from egalyx import budget_suites, budget_donnees as bd
+                carto_b = M.Cartographie.query.filter(M.Cartographie.client_id == cid, M.Cartographie.nom.ilike('Risques budgétaires%')).first()
+                par_intitule = {r.intitule: r.id for r in M.Risque.query.filter_by(cartographie_id=carto_b.id).all()} if carto_b else {}
+                risques_ids = {x[0]: par_intitule.get(x[2]) for x in bd.RISQUES}
+                n_inc = 0
+                for code_t in ('BUD_DOUBLE_PAIEMENT', 'BUD_RIB_MULTIPLES', 'BUD_DEPASSEMENT'):
+                    r_t = (imp.resultats or {}).get(code_t) or {}
+                    for a in (r_t.get('anomalies') or [])[:1]:
+                        if budget_suites.creer_incident(imp, r_t, a, risques_ids, rffim.id) is not None:
+                            n_inc += 1
+                res_cib += f' ; {n_inc} incident(s) déclaré(s)'
             # circuit du RAP
             if rap in ('valide', 'soumis', 'renvoye'):
                 supervision.changer_etat_rap(cid, exo, 'soumis', rffim.id)

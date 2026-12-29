@@ -43,6 +43,10 @@
     .sv .sv-cib { grid-template-columns: 1fr 3rem; gap: .3rem .75rem; }
     .sv .sv-cib .sv-seg { grid-column: 1 / -1; grid-row: 2; }
   }
+  .sv .sv-sig { display: inline-flex; gap: .35rem; flex-wrap: wrap; }
+  .sv .sv-sig span { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; font-weight: 600; padding: .1rem .4rem; border-radius: 999px; }
+  .sv .sv-sig span.r { background: #fde8e8; color: #b91c1c; }
+  .sv .sv-sig span.o { background: #fff1db; color: #b45309; }
   @media print { .sv .no-print { display: none !important; } }
 </style>{% endblock %}
 {% macro pct(v, couleur=none) -%}
@@ -82,6 +86,7 @@
     {{ pg.kpi('Crédits payés', (T.execution|round|int ~ ' %') if T.execution is not none else '—') }}
     {{ pg.kpi('Cibles atteintes', (T.taux_atteints|round|int ~ ' %') if T.taux_atteints is not none else '—', '#b45309' if T.taux_atteints is not none and T.taux_atteints < 75 else none) }}
     {{ pg.kpi('Indicateurs renseignés', T.renseignes ~ ' / ' ~ T.indicateurs) }}
+    {{ pg.kpi('Risques à renforcer', T.a_renforcer, '#dc2626' if T.a_renforcer else '#15803d') }}
     {{ pg.kpi('RAP ' ~ exercice ~ ' validés', T.rap.valide ~ ' / ' ~ T.membres) }}
     {{ pg.kpi('Plans d’action en retard', T.plans_retard ~ ' / ' ~ T.plans_ouverts, '#dc2626' if T.plans_retard else '#15803d') }}
   </div>
@@ -89,8 +94,7 @@
   {% call pg.carte('Situation par organisation', 'Cliquer sur une organisation ouvre sa fiche') %}
   <div class="table-responsive">
     <table class="pg-table sv-tab">
-      <thead><tr><th>Organisation</th><th class="pg-num">Programmes</th><th>Crédits payés</th><th>Cibles atteintes</th><th class="pg-num">Indicateurs renseignés</th>
-        <th class="pg-num">Risques budgétaires évalués</th><th class="pg-num">Anomalies d’exécution</th><th class="pg-num">Plans d’action en retard</th><th>RAP {{ exercice }}</th><th>Diagnostic</th></tr></thead>
+      <thead><tr><th>Organisation</th><th class="pg-num">Programmes</th><th>Crédits payés</th><th>Cibles atteintes</th><th class="pg-num">Risques budgétaires évalués</th><th>Signaux</th><th class="pg-num">Anomalies d’exécution</th><th class="pg-num">Plans d’action en retard</th><th>RAP {{ exercice }}</th><th>Diagnostic</th></tr></thead>
       <tbody>
       {% for mb, cl, s in c.lignes %}
         <tr>
@@ -99,8 +103,12 @@
           <td data-l="Programmes" class="pg-num">{{ s.programmes }}</td>
           <td data-l="Crédits payés">{{ pct(s.execution, '#2563eb') }}</td>
           <td data-l="Cibles atteintes">{{ pct(s.taux_atteints) }}</td>
-          <td data-l="Indicateurs renseignés" class="pg-num">{% if s.indicateurs %}{{ s.renseignes }}/{{ s.indicateurs }}{% else %}<span class="text-secondary">—</span>{% endif %}</td>
           <td data-l="Risques évalués" class="pg-num">{% if s.cib.total %}{{ s.cib.evalues }}/{{ s.cib.total }}{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+          <td data-l="Signaux">{% if s.a_renforcer or s.incidents or s.kri_alerte %}<span class="sv-sig">
+            {%- if s.a_renforcer %}<span class="r" title="{{ s.a_renforcer }} risque(s) insuffisamment maîtrisé(s) au regard de leur gravité"><i class="fas fa-scale-unbalanced"></i>{{ s.a_renforcer }}</span>{% endif -%}
+            {%- if s.incidents %}<span class="o" title="{{ s.incidents }} incident(s) budgétaire(s) ouvert(s)"><i class="fas fa-bolt"></i>{{ s.incidents }}</span>{% endif -%}
+            {%- if s.kri_alerte %}<span class="o" title="{{ s.kri_alerte }} indicateur(s) en alerte sur {{ s.kri_total }}"><i class="fas fa-gauge-high"></i>{{ s.kri_alerte }}</span>{% endif -%}
+            </span>{% else %}<span class="text-secondary small">aucun</span>{% endif %}</td>
           <td data-l="Anomalies" class="pg-num {{ 'sv-alerte' if s.anomalies_elevees }}" title="{{ s.anomalies }} anomalie(s) sur {{ s.lignes_controlees or '—' }} engagement(s) contrôlé(s)">{{ s.anomalies if s.anomalies is not none else '—' }}</td>
           <td data-l="Plans en retard" class="pg-num {{ 'sv-alerte' if s.plans_retard }}">{{ s.plans_retard }}</td>
           <td data-l="RAP">{% set R = RAP[s.rap] %}<span class="sv-rap {{ R[1] }}">{{ R[0] }}</span></td>

@@ -108,6 +108,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     budget.enregistrer(app)                         # contrôle budgétaire (finances publiques), module sur activation du super admin
     from egalyx import supervision
     supervision.enregistrer(app)                    # supervision consolidée (plusieurs organisations), module sur activation
+    from egalyx import maitrise_proposee
+    maitrise_proposee.enregistrer(app)              # proposition de note de maîtrise des risques budgétaires (option)
     from egalyx import options_client
     options_client.enregistrer(app)                 # options réservées au super admin (pont budget → audit, vocabulaire « Inspection »…)
     from egalyx import excellence

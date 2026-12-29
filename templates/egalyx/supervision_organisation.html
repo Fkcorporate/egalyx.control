@@ -58,6 +58,9 @@
         <dt>Maîtrise insuffisante</dt><dd class="{{ 'text-danger fw-bold' if s.cib.insuffisante }}">{{ s.cib.insuffisante }}</dd>
         <dt>Non évalués</dt><dd>{{ s.cib.total - s.cib.evalues }}</dd>
         <dt>Plans d’action ouverts</dt><dd>{{ s.plans_ouverts }} (dont {{ s.plans_retard }} en retard)</dd>
+        <dt>À renforcer au regard de la gravité</dt><dd class="{{ 'text-danger fw-bold' if s.a_renforcer }}">{{ s.a_renforcer }}</dd>
+        <dt>Incidents budgétaires ouverts</dt><dd class="{{ 'text-warning fw-bold' if s.incidents }}">{{ s.incidents }}{% if s.incidents_graves %} (dont {{ s.incidents_graves }} grave{{ 's' if s.incidents_graves > 1 }}){% endif %}</dd>
+        <dt>Indicateurs en alerte</dt><dd class="{{ 'text-warning fw-bold' if s.kri_alerte }}">{{ s.kri_alerte }} / {{ s.kri_total }}</dd>
       </dl>
       {% else %}{{ pg.vide('Pas de cartographie des risques budgétaires dans cette organisation.') }}{% endif %}
       {% if gerer %}
@@ -96,6 +99,21 @@
       {% call pg.carte('Risques insuffisamment maîtrisés') %}
         {% for r in s.insuffisants %}<div class="py-1 border-bottom small"><span class="pg-ref">{{ r.reference }}</span> {{ r.intitule }}</div>
         {% else %}{{ pg.vide('Aucun risque budgétaire insuffisamment maîtrisé.', 'fa-circle-check') }}{% endfor %}
+      {% endcall %}
+      {% call pg.carte('À renforcer au regard de la gravité') %}
+        {% for r, raison in s.a_renforcer_liste %}<div class="py-1 border-bottom small"><span class="pg-ref">{{ r.reference }}</span> {{ r.intitule }}
+          <div class="text-danger">{{ raison }}</div></div>
+        {% else %}{{ pg.vide('Aucun risque dont la maîtrise est trop faible pour sa gravité.', 'fa-circle-check') }}{% endfor %}
+      {% endcall %}
+      {% call pg.carte('Incidents budgétaires ouverts') %}
+        {% for i in s.incidents_liste %}<div class="d-flex justify-content-between gap-2 py-1 border-bottom small">
+          <span><span class="pg-ref">{{ i.reference }}</span> {{ i.titre }}</span><span class="text-nowrap text-secondary">{{ {'faible': 'Faible', 'moyenne': 'Moyenne', 'elevee': 'Élevée', 'critique': 'Critique'}.get(i.gravite, i.gravite) }}</span></div>
+        {% else %}{{ pg.vide('Aucun incident budgétaire ouvert.', 'fa-circle-check') }}{% endfor %}
+      {% endcall %}
+      {% call pg.carte('Indicateurs en alerte') %}
+        {% for k, v, etat in s.kri_liste %}<div class="d-flex justify-content-between gap-2 py-1 border-bottom small">
+          <span>{{ k.nom }}</span><span class="text-nowrap {{ 'text-danger' if etat in ('critique', 'hors_cible') else 'text-warning' }}">{{ budget_fr(v) if budget_fr is defined else v }}{{ ' ' ~ k.unite_mesure if k.unite_mesure and k.unite_mesure != 'nombre' }}</span></div>
+        {% else %}{{ pg.vide('Aucun indicateur en alerte.', 'fa-circle-check') }}{% endfor %}
       {% endcall %}
     </div>
   {% else %}

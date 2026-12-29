@@ -29,7 +29,8 @@ from egalyx.commun import client_id_courant, est_super_admin, journaliser, super
 
 bp = Blueprint('supervision', __name__, url_prefix='/supervision')
 CODE_MODULE = 'supervision'
-SEUIL_ANOMALIES = 15        # % des engagements contrôlés en anomalie à partir duquel le superviseur est alerté
+SEUIL_ANOMALIES = 15
+INCIDENTS_FINIS = ('resolu', 'ferme', 'rejete', 'clos')        # % des engagements contrôlés en anomalie à partir duquel le superviseur est alerté
 PERM_VOIR, PERM_GERER = 'can_view_supervision', 'can_manage_supervision'
 NIVEAUX = {'synthese': 'Synthèse (chiffres seulement)', 'detail': 'Détail (programmes, plans en retard, risques)'}
 STATUTS_RAP = {'non_commence': ('Non commencé', 'non'), 'en_cours': ('En cours', 'cours'), 'soumis': ('Soumis', 'soumis'),
@@ -275,6 +276,35 @@ def synthese(cid, exercice, detail=False, aujourdhui=None):
                 insuffisants.append(r)
     s['cib'] = cib
     s['cib_taux'] = round(100 * cib['evalues'] / cib['total'], 1) if cib['total'] else None
+    # maîtrise insuffisante au regard de la gravité (appétence de l'organisation, sinon règle par défaut)
+    from egalyx.maitrise_proposee import au_regard_du_risque
+    a_renforcer = []
+    for r in risques:
+        ev = m.EvaluationRisque.query.filter_by(risque_id=r.id).order_by(m.EvaluationRisque.created_at.desc()).first()
+        x = au_regard_du_risque(r, ev)
+        if x:
+            a_renforcer.append((r, x['raison']))
+    s['a_renforcer'] = len(a_renforcer)
+    # incidents budgétaires ouverts et indicateurs du contrôle budgétaire en alerte
+    ids_r0 = [r.id for r in risques]
+    ids_set = set(ids_r0)
+    incidents = [i for i in m.Incident.query.filter_by(client_id=cid).all()
+                 if (i.statut or '') not in INCIDENTS_FINIS and not getattr(i, 'is_archived', False)
+                 and (i.source == 'controle_budgetaire' or i.risque_id in ids_set)]
+    s['incidents'] = len(incidents)
+    s['incidents_graves'] = sum(1 for i in incidents if (i.gravite or '') in ('critique', 'elevee', 'élevée', 'haute'))
+    kri_ids = sorted({int(v) for p in progs for v in (p.indicateurs or {}).values() if str(v).isdigit()})
+    kri_alerte, kri_total, kri_liste = 0, 0, []
+    for k in (m.KRI.query.filter(m.KRI.id.in_(kri_ids), m.KRI.client_id == cid).all() if kri_ids else []):
+        der = m.MesureKRI.query.filter_by(kri_id=k.id).order_by(m.MesureKRI.date_mesure.desc(), m.MesureKRI.id.desc()).first()
+        if der is None:
+            continue
+        kri_total += 1
+        etat = etat_kri(k, der.valeur)
+        if etat in ('alerte', 'critique', 'hors_cible', 'sous_performance'):
+            kri_alerte += 1
+            kri_liste.append((k, der.valeur, etat))
+    s.update(kri_alerte=kri_alerte, kri_total=kri_total)
     # plans d'action liés aux risques budgétaires
     ids_r = {r.id for r in risques}
     plans = [p for p in m.PlanAction.query.filter_by(client_id=cid).all() if p.risque_id in ids_r] if ids_r else []
@@ -290,7 +320,29 @@ def synthese(cid, exercice, detail=False, aujourdhui=None):
                         'atteints': l['nb_atteints'], 'nb_ind': l['nb_ind']} for l in t.get('lignes') or []]
         s['retards'] = sorted(retard, key=lambda p: p.date_fin_prevue)
         s['insuffisants'] = insuffisants
+        s['a_renforcer_liste'] = a_renforcer
+        s['incidents_liste'] = sorted(incidents, key=lambda i: i.date_detection or datetime.min, reverse=True)[:10]
+        s['kri_liste'] = kri_liste
     return s
+
+
+def etat_kri(k, valeur):
+    """Même règle que KRI.get_etat_alerte (sens « inférieur » ou « supérieur » aux seuils)."""
+    if valeur is None:
+        return 'inconnu'
+    kri = (k.type_indicateur or 'kri') == 'kri'
+    crit, alerte = k.seuil_critique, k.seuil_alerte
+    if (k.sens_evaluation_seuil or '') == 'inferieur':
+        if crit is not None and valeur <= crit:
+            return 'critique' if kri else 'hors_cible'
+        if alerte is not None and valeur <= alerte:
+            return 'alerte' if kri else 'sous_performance'
+    else:
+        if crit is not None and valeur >= crit:
+            return 'critique' if kri else 'hors_cible'
+        if alerte is not None and valeur >= alerte:
+            return 'alerte' if kri else 'sous_performance'
+    return 'normal' if kri else 'dans_cible'
 
 
 def points_attention(lignes, exercice):
@@ -304,6 +356,15 @@ def points_attention(lignes, exercice):
         if s['anomalies_elevees']:
             out.append((1, 'rouge', 'fa-file-invoice-dollar', f'{nom} : {s["anomalies"]} anomalies d’exécution',
                         f'{_pc(s["taux_anomalies"])} des engagements contrôlés (seuil d’alerte : {SEUIL_ANOMALIES} %).', c.id))
+        if s.get('a_renforcer'):
+            out.append((1, 'rouge', 'fa-scale-unbalanced', f'{nom} : {s["a_renforcer"]} risque(s) budgétaire(s) insuffisamment maîtrisé(s)',
+                        'Maîtrise retenue trop faible au regard de la gravité du risque.', c.id))
+        if s.get('incidents'):
+            out.append((2, 'orange', 'fa-bolt', f'{nom} : {s["incidents"]} incident(s) budgétaire(s) ouvert(s)',
+                        (f'Dont {s["incidents_graves"]} grave(s). ' if s.get('incidents_graves') else '') + 'Déclarés et non résolus.', c.id))
+        if s.get('kri_alerte'):
+            out.append((3, 'orange', 'fa-gauge-high', f'{nom} : {s["kri_alerte"]} indicateur(s) en alerte',
+                        'Indicateurs du contrôle budgétaire (exécution, arriérés, anomalies) au-delà de leur seuil.', c.id))
         if s['plans_retard']:
             out.append((2, 'orange', 'fa-list-check', f'{nom} : {s["plans_retard"]} plan(s) d’action en retard',
                         'Plans d’action du contrôle interne budgétaire dont l’échéance est dépassée.', c.id))
@@ -335,7 +396,8 @@ def consolider(groupe, exercice, aujourdhui=None):
              'execution': round(100 * paye / credits, 1) if credits else None,
              'taux_atteints': round(100 * att / ind, 1) if ind else None, 'taux_renseignes': round(100 * ren / ind, 1) if ind else None,
              'renseignes': ren, 'indicateurs': ind, 'anomalies': somme('anomalies'), 'plans_ouverts': somme('plans_ouverts'),
-             'plans_retard': somme('plans_retard'), 'rap': rap}
+             'plans_retard': somme('plans_retard'), 'rap': rap,
+             'a_renforcer': somme('a_renforcer'), 'incidents': somme('incidents'), 'kri_alerte': somme('kri_alerte')}
     cib_ordre = sorted([x for x in lignes if x[2]['cib']['total']], key=lambda x: -(x[2]['cib_taux'] or 0))
     return {'lignes': lignes, 'total': total, 'points': points_attention(lignes, exercice), 'cib_ordre': cib_ordre}
 
@@ -350,6 +412,20 @@ def exercices(groupe):
         except Exception:  # noqa: BLE001
             pass
     return sorted(ans, reverse=True) or [date.today().year - 1]
+
+
+def exercice_par_defaut(groupe, exs=None):
+    """Le dernier exercice qui a des objectifs de performance (celui dont on rend compte), sinon le plus récent.
+    Un import de l'exécution de l'année en cours ne fait pas basculer la vue sur un exercice encore sans résultats."""
+    m = _m()
+    exs = exs or exercices(groupe)
+    avec_perf = set()
+    for _mb, c in membres(groupe):
+        try:
+            avec_perf |= {o.exercice for o in m.ObjectifPerformance.query.filter_by(client_id=c.id).all() if o.exercice}
+        except Exception:  # noqa: BLE001
+            pass
+    return next((e for e in exs if e in avec_perf), exs[0])
 
 
 # ====================================================================== pages du superviseur
@@ -371,7 +447,7 @@ def index():
                                DIAG=DIAGNOSTICS, RAP=STATUTS_RAP, gerer=peut_gerer(cid=cid))
     with lecture_autorisee():
         exs = exercices(g)
-        ex = request.args.get('exercice', type=int) or exs[0]
+        ex = request.args.get('exercice', type=int) or exercice_par_defaut(g, exs)
         c = consolider(g, ex)
     journaliser('supervision_consultation', f'Vue consolidée « {g.nom} », exercice {ex}', client_id=cid, valider=True)
     return render_template('egalyx/supervision.html', groupe=g, groupes=gs, c=c, exercice=ex, exercices=sorted(set(exs) | {ex}, reverse=True),
@@ -484,7 +560,7 @@ def export_excel():
     if g is None:
         abort(404)
     with lecture_autorisee():
-        ex = request.args.get('exercice', type=int) or exercices(g)[0]
+        ex = request.args.get('exercice', type=int) or exercice_par_defaut(g)
         c = consolider(g, ex)
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -496,7 +572,8 @@ def export_excel():
     ws.append([])
     entetes = ['Organisation', 'Programmes', 'Crédits payés (%)', 'Cibles atteintes (%)', 'Indicateurs renseignés (%)',
                'Risques budgétaires évalués', 'Risques maîtrisés', 'Maîtrise partielle', 'Maîtrise insuffisante',
-               'Anomalies d’exécution', 'Plans d’action ouverts', 'Plans d’action en retard', 'RAP', 'Diagnostic']
+               'Anomalies d’exécution', 'Plans d’action ouverts', 'Plans d’action en retard', 'RAP', 'Diagnostic',
+               'Risques à renforcer (gravité)', 'Incidents budgétaires ouverts', 'Indicateurs en alerte']
     ws.append(entetes)
     for cell in ws[3]:
         cell.font = Font(bold=True, color='FFFFFF')
@@ -504,8 +581,9 @@ def export_excel():
     for mb, cl, s in c['lignes']:
         ws.append([mb.libelle or cl.nom, s['programmes'], s['execution'], s['taux_atteints'], s['taux_renseignes'],
                    f'{s["cib"]["evalues"]}/{s["cib"]["total"]}', s['cib']['maitrise'], s['cib']['partielle'], s['cib']['insuffisante'],
-                   s['anomalies'], s['plans_ouverts'], s['plans_retard'], STATUTS_RAP[s['rap']][0], DIAGNOSTICS[s['categorie']][0]])
-    for col, w in zip('ABCDEFGHIJKLMN', (34, 12, 16, 18, 20, 18, 14, 14, 16, 16, 16, 18, 14, 22)):
+                   s['anomalies'], s['plans_ouverts'], s['plans_retard'], STATUTS_RAP[s['rap']][0], DIAGNOSTICS[s['categorie']][0],
+                   s.get('a_renforcer'), s.get('incidents'), f'{s.get("kri_alerte", 0)}/{s.get("kri_total", 0)}'])
+    for col, w in zip('ABCDEFGHIJKLMNOPQ', (34, 12, 16, 18, 20, 18, 14, 14, 16, 16, 16, 18, 14, 22, 20, 18, 16)):
         ws.column_dimensions[col].width = w
     ws2 = wb.create_sheet('Points d’attention')
     ws2.append(['Sujet', 'Détail'])

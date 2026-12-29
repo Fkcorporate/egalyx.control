@@ -651,7 +651,8 @@ def creer_demo_ministere(db, graine=11):
 
 
 # ====================================================================== contrôle interne budgétaire (réutilisé par la démo supervision)
-def evaluer_controle_interne_budgetaire(M, cid, evaluateur_id, valideur_id=None, direction_id=None, nb_plans=3, retard_plans=False):
+def evaluer_controle_interne_budgetaire(M, cid, evaluateur_id, valideur_id=None, direction_id=None, nb_plans=3, retard_plans=False,
+                                        ecart_justifie=False):
     """Évalue les risques de la cartographie « Risques budgétaires » à partir des anomalies du dernier contrôle de l'exécution :
     un risque touché par des anomalies voit sa probabilité monter et sa maîtrise baisser. Évalue les dispositifs, ouvre des
     plans d'action sur les risques les plus touchés et enregistre une campagne de contrôle terminée. Renvoie le résumé."""
@@ -679,29 +680,46 @@ def evaluer_controle_interne_budgetaire(M, cid, evaluateur_id, valideur_id=None,
     TXT_I = {'negligeable': 1, 'mineur': 2, 'modere': 3, 'majeur': 4, 'critique': 5}
     TXT_P = {'tres_rare': 1, 'rare': 2, 'possible': 3, 'probable': 4, 'frequente': 5}
     touches = []
+    ecart_fait = False
     for k, r in enumerate(risques):
         code = (r.reference or '').split('-' + str(cid))[0]
         n = sum(anomalies.get(t, 0) for t in tests_du_risque.get(code, []))
         i_ = TXT_I.get(r.impact, 3)
         p_ = min(5, TXT_P.get(r.probabilite, 3) + (2 if n >= 5 else 1 if n else 0))
-        maitrise = 2 if n >= 5 else 3 if n else 4
         qui = resp[k % len(resp)]
-        db.session.add(M.EvaluationRisque(
-            risque_id=r.id, client_id=cid, campagne_id=camp.id, campagne_nom=camp.nom,
-            impact_pre=i_, probabilite_pre=p_, niveau_maitrise_pre=maitrise,
-            impact_conf=i_, probabilite_conf=p_, niveau_maitrise_conf=maitrise, statut_validation='valide',
-            evaluateur_final_id=evaluateur_id, referent_pre_evaluation_id=qui, date_pre_evaluation=cree_le, date_confirmation=cree_le,
-            created_at=cree_le, type_evaluation='confirmation'))
         for d in M.DispositifMaitrise.query.filter_by(risque_id=r.id).all():
             d.responsable_id = qui
             d.efficacite_attendue = 4
             d.efficacite_reelle = 2 if n >= 5 else 3 if n else 4
-            d.couverture = 60 if n >= 5 else 80 if n else 95
+            d.couverture = 2 if n >= 5 else 3 if n else 5                # échelle 1 à 5, comme l’efficacité
             d.date_derniere_verification = date(exo, 12, 15)
             d.prochaine_verification = date(exo + 1, 6, 30)
             d.commentaire_evaluation = (f'{n} anomalie(s) relevée(s) par le contrôle automatique de l’exécution {exo} : '
                                         'le dispositif ne fonctionne pas comme prévu.' if n else
                                         f'Aucune anomalie relevée sur l’exécution {exo}.')
+        db.session.flush()
+        maitrise = 2 if n >= 5 else 3 if n else 4
+        trace = None
+        try:                                   # même règle que la proposition de note de maîtrise (egalyx/maitrise_proposee.py)
+            from egalyx.maitrise_proposee import calculer
+            prop = calculer(r, aujourdhui=datetime.combine(date(exo + 1, 1, 10), datetime.min.time()), forcer=True)
+            if prop and prop.get('note'):
+                maitrise = prop['note']
+                trace = {'phase': 'conf', 'proposee': prop['note'], 'retenue': prop['note'], 'justification': None,
+                         'motif': prop['motif'], 'import_id': prop.get('import_id'), 'par': 'démonstration',
+                         'le': cree_le.isoformat(timespec='seconds')}
+        except Exception:  # noqa: BLE001
+            pass
+        if trace and ecart_justifie and not ecart_fait and maitrise < 4:
+            ecart_fait = True
+            maitrise = trace['proposee'] + 1
+            trace.update(retenue=maitrise, justification='Contrôle de second niveau renforcé en janvier : 30 dossiers revus sans écart.')
+        db.session.add(M.EvaluationRisque(
+            risque_id=r.id, client_id=cid, campagne_id=camp.id, campagne_nom=camp.nom,
+            impact_pre=i_, probabilite_pre=p_, niveau_maitrise_pre=maitrise,
+            impact_conf=i_, probabilite_conf=p_, niveau_maitrise_conf=maitrise, statut_validation='valide',
+            evaluateur_final_id=evaluateur_id, referent_pre_evaluation_id=qui, date_pre_evaluation=cree_le, date_confirmation=cree_le,
+            created_at=cree_le, type_evaluation='confirmation', metadonnees={'maitrise_proposee': [trace]} if trace else {}))
         if n:
             touches.append((n, r))
     db.session.flush()
