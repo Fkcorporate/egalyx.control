@@ -1225,7 +1225,9 @@ def ajouter_histoire_recommandation(recommandation_id):
     """Ajouter une entrée dans l'historique de la recommandation"""
     recommandation = Recommandation.query.get_or_404(recommandation_id)
     
-    action = request.form.get('action')
+    action = (request.form.get('action') or '').strip()
+    if not action:
+        return jsonify({'success': False, 'error': 'Précisez l’action à historiser.'}), 400
     details = {
         'champ': request.form.get('champ'),
         'ancienne_valeur': request.form.get('ancienne_valeur'),
@@ -4924,7 +4926,9 @@ def developpement_auditeurs_index():
 @app.route('/api/developpement-auditeurs/auditeurs/creer-demo', methods=['POST'])
 @login_required
 def api_creer_auditeur_demo():
-    """Créer un auditeur de démonstration"""
+    """Neutralisée (recette du 29/12/2026) : aucune page ne l'appelle, et elle créait pour tout utilisateur connecté un
+    compte « auditeur_demo » au mot de passe connu, ou changeait le rôle de ce compte quelle que soit l'organisation."""
+    abort(404)
     
     # Vérifier s'il existe déjà
     existing = User.query.filter_by(username='auditeur_demo').first()
@@ -7431,6 +7435,9 @@ def simuler_retard(programme_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         _journal(f"Erreur dans simuler_retard: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -7770,6 +7777,9 @@ def chrono_repartition(pid):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         _journal(f"❌ Erreur: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -7860,6 +7870,9 @@ def chrono_stats(pid):
         return jsonify({'success': True, 'stats': stats})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         return jsonify({'success': False, 'message': str(e)}), 500
 
 
@@ -8758,7 +8771,7 @@ def api_statistiques_temps_reel(audit_id):
         'progression_globale': audit.progression_globale,
         'taux_realisation_recommandations': audit.taux_realisation_recommandations,
         'score_global': audit.score_global,
-        'couleur_progression': audit.get_couleur_progression(),
+        'couleur_progression': audit.couleur_progression,
         'constatations_total': len(audit.constatations),
         'taux_traitement_constats': audit.taux_traitement_constats,
         'constatations_closes': len([c for c in audit.constatations if c.statut == 'clos']),
@@ -15505,7 +15518,7 @@ def api_timeline_audit(audit_id):
         'date': audit.created_at.isoformat(),
         'type': 'creation',
         'title': 'Audit créé',
-        'description': f'Audit {audit.reference} créé par {audit.created_by_user.username if audit.created_by_user else "Système"}'
+        'description': f'Audit {audit.reference} créé par {audit.createur.username if audit.createur else "Système"}'
     })
     
     # Constatations

@@ -4887,6 +4887,9 @@ def generer_kris_ia(risque_id):
         })
         
     except Exception as e:
+        from egalyx.ia import IADesactivee
+        if isinstance(e, IADesactivee):          # l'IA n'est pas activée pour ce client : service indisponible, pas un bug
+            return jsonify({'success': False, 'error': 'L’assistant IA n’est pas activé pour votre organisation.'}), 503
         _journal(f"❌ Erreur génération KRI IA: {e}")
         import traceback
         traceback.print_exc()
@@ -6237,10 +6240,10 @@ def api_details_evaluation(evaluation_id):
 @login_required
 def api_risques_critiques():
     risques_critiques = []
-    for risque in Risque.query.all():
+    for risque in get_client_filter(Risque).all():        # cloisonnement : les risques de l'organisation seulement
         evaluation = EvaluationRisque.query.filter_by(
             risque_id=risque.id, 
-            statut='valide'
+            statut_validation='valide'
         ).order_by(EvaluationRisque.created_at.desc()).first()
         
         if evaluation and evaluation.niveau_risque in ['Élevé', 'Critique']:
@@ -7853,10 +7856,11 @@ def api_stats_cartographie(id):
         
         if risque.evaluations:
             stats['risques_evalues'] += 1
-            derniere_eval = max(risque.evaluations, key=lambda x: x.created_at)
-            niveau = derniere_eval.niveau_risque
-            stats['repartition_niveaux'][niveau] += 1
-            scores.append(derniere_eval.score_risque)
+            derniere_eval = max(risque.evaluations, key=lambda x: x.created_at or datetime.min)
+            niveau = derniere_eval.niveau_risque or 'Non évalué'
+            stats['repartition_niveaux'][niveau] = stats['repartition_niveaux'].get(niveau, 0) + 1
+            if derniere_eval.score_risque is not None:
+                scores.append(derniere_eval.score_risque)
         else:
             stats['risques_non_evalues'] += 1
     
@@ -9059,6 +9063,9 @@ def api_appliquer_risque_bibliotheque():
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -9113,8 +9120,8 @@ def api_risques_par_cartographie(cartographie_id):
             'evaluation': {
                 'niveau_risque': derniere_eval.niveau_risque if derniere_eval else 'Non évalué',
                 'score': derniere_eval.score_risque if derniere_eval else 0,
-                'impact': derniere_eval.impact if derniere_eval else None,
-                'probabilite': derniere_eval.probabilite if derniere_eval else None
+                'impact': _cotation_risque(risque)['impact'] if derniere_eval else None,
+                'probabilite': _cotation_risque(risque)['probabilite'] if derniere_eval else None
             } if derniere_eval else None
         }
         risques_data.append(risque_info)

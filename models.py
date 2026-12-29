@@ -107,7 +107,7 @@ class User(UserMixin, db.Model):
     updated_at = db.Column(db.DateTime, nullable=True)   # écrit par l'application mais absent de la base (recette nov. 2026)
     username = db.Column(db.String(80), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128))
+    password_hash = db.Column(db.String(255))
     role = db.Column(db.String(20), default='utilisateur')
     department = db.Column(db.String(100))
     # Rattachement à la structure (egalyx/structure.py) — entiers simples, sans contrainte de clé étrangère :
@@ -589,7 +589,7 @@ class User(UserMixin, db.Model):
         # 4. HASHAGE DU NOUVEAU MOT DE PASSE
         # ============================================
         
-        self.password_hash = generate_password_hash(password)
+        self.password_hash = generate_password_hash(password, method='pbkdf2:sha256:600000')   # tient dans la colonne
         self.password_changed_at = datetime.utcnow()
         self.failed_login_attempts = 0  # Réinitialiser les tentatives
         self.force_password_change = False  # Désactiver le flag
@@ -3090,6 +3090,26 @@ class ControleProcessus(db.Model):
     responsable = db.relationship('User', foreign_keys=[responsable_id])
     createur = db.relationship('User', foreign_keys=[createur_id])
     archive_par = db.relationship('User', foreign_keys=[archived_by])
+
+    def get_dernier_resultat_cn1(self):
+        """Dernier résultat du contrôle de 1er niveau : la dernière campagne de contrôle terminée sur ce contrôle
+        (taux de conformité et date), ou None. Utilisé par la fiche d'un audit et la feuille de travail."""
+        from types import SimpleNamespace
+        try:
+            camps = [c for c in (self.campagnes_controle or []) if c.taux_conformite is not None and
+                     (c.statut or '') in ('termine', 'terminee', 'cloture', 'cloturee', 'validee', 'valide')]
+        except Exception:  # noqa: BLE001
+            return None
+        if not camps:
+            return None
+        c = max(camps, key=lambda x: (x.date_fin or x.date_debut or date.min))
+        quand = c.date_fin or c.date_debut
+        return SimpleNamespace(taux_conformite=float(c.taux_conformite or 0), campagne=c,
+                               date_execution=datetime.combine(quand, datetime.min.time()) if quand else None)
+
+    def get_dernier_resultat_cn2(self):
+        """Le contrôle de 2e niveau n'est pas rattaché à un contrôle de processus : pas de résultat (affiché « Non exécuté »)."""
+        return None
     
     # 🔥 RELATION AVEC CONSTATATIONS - AJOUTÉE
     conteneur_constats_controle = db.relationship(
@@ -8269,7 +8289,7 @@ class ParametreEvaluation(db.Model):
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=True)
     
     __table_args__ = (
-        db.UniqueConstraint('categorie', 'niveau', name='u_categorie_niveau'),
+        db.UniqueConstraint('client_id', 'categorie', 'niveau', name='u_client_categorie_niveau'),   # par organisation
     )
     
     def __repr__(self):

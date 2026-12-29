@@ -6048,6 +6048,9 @@ def api_environment_maintenance(env_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
@@ -6100,6 +6103,9 @@ def api_environment_details(env_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         _journal(f"❌ Erreur détails environnement: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -6231,6 +6237,9 @@ def api_create_environment():
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         _journal(f"❌ Erreur création environnement: {str(e)}")
         import traceback
@@ -22826,6 +22835,9 @@ def export_diagramme_complet(activite_id):
         )
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         _journal(f"❌ Erreur export diagramme complet: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -31273,6 +31285,9 @@ def api_details_sous_action_complets(sous_action_id):
         return jsonify(data)
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         _journal(f"Erreur dans api_details_sous_action_complets: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -32542,6 +32557,9 @@ def export_logigramme_visuel(activite_id):
         )
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         _journal(f"❌ Erreur export visuel: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -34509,6 +34527,9 @@ def changer_progression_sous_action_independant(sous_action_id):
         return jsonify({'success': True, 'statut': sous_action.statut})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
@@ -34548,6 +34569,9 @@ def changer_statut_sous_action_independant(sous_action_id):
         return jsonify({'success': True})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
     
@@ -34576,6 +34600,9 @@ def terminer_sous_action_independant(sous_action_id):
         return jsonify({'success': True})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
@@ -36606,6 +36633,9 @@ def api_incident_lier_dispositif(incident_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
@@ -36769,6 +36799,9 @@ def api_update_incident_direction(incident_id):
         return jsonify({'success': True, 'message': 'Direction mise à jour'})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -36796,6 +36829,9 @@ def api_update_incident_service(incident_id):
         return jsonify({'success': True, 'message': 'Service mis à jour'})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -37191,6 +37227,9 @@ def api_lier_dispositif(incident_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         _journal(f"❌ Erreur liaison dispositif: {e}")
         import traceback
@@ -44162,7 +44201,7 @@ def ajouter_action_conformite(veille_id):
 @login_required
 def modifier_statut_action(action_id):
     """Modifier le statut d'une action"""
-    action = get_client_filter(ActionConformite).get_or_404(action_id)
+    action = get_client_filter(ActionConformite).filter_by(id=action_id).first_or_404()
     
     if not check_client_access(action):
         flash('Accès non autorisé', 'error')
@@ -44173,9 +44212,13 @@ def modifier_statut_action(action_id):
         action.statut = nouveau_statut
         if nouveau_statut == 'termine':
             action.date_accomplissement = _aujourdhui()
+        else:
+            action.date_accomplissement = None          # une action rouverte n'est plus « accomplie »
         action.updated_at = datetime.utcnow()
         db.session.commit()
         flash('✅ Statut mis à jour', 'success')
+    else:
+        flash('Statut inconnu : rien n’a été modifié.', 'warning')
     
     return redirect(request.referrer or url_for('veille_reglementaire'))
 
@@ -44358,6 +44401,28 @@ def supprimer_document_veille(doc_id):
 # ============================================
 # RAPPORTS
 # ============================================
+
+
+@app.route('/veille/rapport/pdf')
+@login_required
+@permission_required('can_manage_regulatory')
+def rapport_veille_pdf():
+    """Rapport de veille réglementaire en PDF : synthèse, répartition, actions à traiter, textes suivis."""
+    from egalyx.rapport_veille_pdf import construire
+    from egalyx.identite import presentation_rapport
+    veilles = [v for v in get_client_filter(VeilleReglementaire).filter_by(is_active=True, is_archived=False).all()
+               if check_client_access(v)]
+    actions = [a for v in veilles for a in v.actions.filter_by(is_archived=False) if check_client_access(a)]
+    try:
+        rp = presentation_rapport()
+    except Exception:  # noqa: BLE001 — réglages de présentation indisponibles : couleurs d'origine
+        rp = {}
+    pdf = construire(veilles, actions, rp=rp, auteur=current_user)
+    response = make_response(pdf)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = (
+        f'attachment; filename=rapport_veille_reglementaire_{datetime.now().strftime("%Y%m%d_%H%M")}.pdf')
+    return response
 
 
 @app.route('/veille/rapport/actions-a-faire')
@@ -52836,6 +52901,14 @@ def api_definir_risques_test(test_id):
     })
 
 
+def _cotation_risque(r):
+    """Cotation de la dernière évaluation d'un risque (impact, probabilité, scores), via la règle unique de cotation.py."""
+    import cotation as _cot
+    ev = max(r.evaluations, key=lambda x: x.created_at or datetime.min) if getattr(r, 'evaluations', None) else None
+    return _cot.depuis_evaluation(ev) if ev is not None else {'impact': None, 'probabilite': None, 'score_net': None,
+                                                              'score_brut': None, 'niveau_net': 'Non évalué'}
+
+
 @app.route('/api/risques-disponibles-pour-test')
 @login_required
 def api_risques_disponibles_pour_test():
@@ -52853,11 +52926,9 @@ def api_risques_disponibles_pour_test():
             'intitule': r.intitule,
             'niveau_criticite': r.niveau_criticite,
             'niveau_label': r.niveau_risque_label,
-            'impact': r.impact,
-            'impact_label': r.impact_label,
-            'probabilite': r.probabilite,
-            'probabilite_label': r.probabilite_label,
-            'score_risque': r.score_risque,
+            'impact': _cotation_risque(r)['impact'],
+            'probabilite': _cotation_risque(r)['probabilite'],
+            'score_risque': _cotation_risque(r)['score_net'],
             'couleur': r.get_couleur_criticite()
         } for r in risques]
     })
@@ -57891,6 +57962,8 @@ def download_preuve_generale(filename):
     import os
     
     # Chercher dans le dossier des preuves générales
+    if not os.path.isdir('static/uploads/preuves_generales'):
+        abort(404)
     for audit_id in os.listdir('static/uploads/preuves_generales'):
         filepath = os.path.join('static/uploads/preuves_generales', audit_id, filename)
         if os.path.exists(filepath):
@@ -58733,8 +58806,8 @@ def export_risques():
             'intitule': risque.intitule,
             'description': risque.description or '',
             'categorie': risque.categorie,
-            'impact': derniere_eval.impact if derniere_eval else None,
-            'probabilite': derniere_eval.probabilite if derniere_eval else None,
+            'impact': _cotation_risque(risque)['impact'] if derniere_eval else None,
+            'probabilite': _cotation_risque(risque)['probabilite'] if derniere_eval else None,
             'niveau_risque': derniere_eval.niveau_risque if derniere_eval else 'Non évalué',
             'score_risque': derniere_eval.score_risque if derniere_eval else 0,
             'cartographie': risque.cartographie.nom if risque.cartographie else None,
@@ -61879,26 +61952,30 @@ def api_etapes_options(processus_id):
 @login_required
 def api_statistiques_processus(processus_id):
     processus = Processus.query.get_or_404(processus_id)
+    if not check_client_access(processus):
+        abort(404)
+    controles_processus = ControleProcessus.query.filter_by(processus_id=processus.id).all()
     
+    etapes = list(getattr(processus, 'etapes_associees', None) or [])
     stats = {
-        'total_etapes': len(processus.etapes),
-        'total_sous_etapes': sum(len(etape.sous_etapes) for etape in processus.etapes),
+        'total_etapes': len(etapes),
+        'total_sous_etapes': sum(len(getattr(etape, 'sous_etapes', None) or []) for etape in etapes),
         'total_zones_risque': len(processus.zones_risque),
-        'total_controles': len(processus.controles),
+        'total_controles': len(controles_processus),
         'zones_risque_par_niveau': {},
         'controles_par_type': {}
     }
     
     # Statistiques des zones de risque par niveau
     for zone in processus.zones_risque:
-        niveau = zone.niveau_risque
+        niveau = zone.niveau_risque or 'Non évalué'
         if niveau not in stats['zones_risque_par_niveau']:
             stats['zones_risque_par_niveau'][niveau] = 0
         stats['zones_risque_par_niveau'][niveau] += 1
     
     # Statistiques des contrôles par type
-    for controle in processus.controles:
-        type_controle = controle.type_controle
+    for controle in controles_processus:
+        type_controle = controle.type_controle or 'Non précisé'
         if type_controle not in stats['controles_par_type']:
             stats['controles_par_type'][type_controle] = 0
         stats['controles_par_type'][type_controle] += 1
@@ -63312,6 +63389,9 @@ def c2n_accepter_recommandation(reco_id):
         })
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         import traceback
         traceback.print_exc()
@@ -71216,6 +71296,9 @@ def c2n_rejeter_recommandation(reco_id):
         return jsonify({'success': True, 'message': 'Recommandation rejetée'})
         
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -73963,6 +74046,9 @@ def api_get_question(id):
             } for option in question.options]
         })
     except Exception as e:
+        from werkzeug.exceptions import HTTPException as _HTTPExc
+        if isinstance(e, _HTTPExc):
+            raise          # 404 / 403 : laissés tels quels, pas transformés en erreur 500
         return jsonify({'success': False, 'error': str(e)}), 500
     
 

@@ -292,13 +292,15 @@ def poser(octets_pdf, cid, type_, natif=False, reglage_force=None):
         num = _numeros(W, H, r['numero'], total) if r.get('numero') and r.get('numeroter', True) else None
         sortie = PdfWriter()
         for i, page in enumerate(src.pages):
-            fond = _page_papier(r)                                # une copie neuve du papier pour chaque page
+            # une copie neuve du papier pour chaque page, rattachée au document AVANT la fusion :
+            # pypdf 7 refuse de fusionner dans une page qui n'appartient pas encore à un document (le papier ne
+            # s'appliquait plus, en silence). Fonctionne aussi avec pypdf 4 à 6.
+            fond = sortie.add_page(_page_papier(r))
             if boite:
                 page = _decouper(page, *boite)
             fond.merge_transformed_page(page, t)
             if num is not None:
                 fond.merge_page(num.pages[i])
-            sortie.add_page(fond)
         try:
             sortie.add_metadata({k2: str(v) for k2, v in (src.metadata or {}).items() if isinstance(k2, str)})
         except Exception:  # noqa: BLE001

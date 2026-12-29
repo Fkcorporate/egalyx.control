@@ -110,6 +110,20 @@ def _critere(cls, cid):
     return or_(*conditions)
 
 
+def _mappers(etat):
+    """Modèles visés par la requête, y compris ceux d'une sous-requête : Query.count() rend
+    « SELECT count(*) FROM (SELECT … FROM doc) », où etat.all_mappers est vide."""
+    vus = list(etat.all_mappers)
+    if vus:
+        return vus
+    from sqlalchemy.sql import visitors
+    for el in visitors.iterate(etat.statement):
+        m = getattr(el, '_annotations', {}).get('parentmapper') if hasattr(el, '_annotations') else None
+        if m is not None and m not in vus:
+            vus.append(m)
+    return vus
+
+
 def _filtrer(etat):
     if not etat.is_select or etat.is_column_load or etat.is_relationship_load:
         return
@@ -119,7 +133,7 @@ def _filtrer(etat):
     try:
         from sqlalchemy.orm import with_loader_criteria
         options = []
-        for mapper in etat.all_mappers:
+        for mapper in _mappers(etat):
             cls = mapper.class_
             if cls.__name__ in NE_PAS_FILTRER or 'client_id' not in mapper.columns:
                 continue

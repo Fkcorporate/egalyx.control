@@ -193,6 +193,8 @@ def enregistrer_extensions(app, db, csrf=None, recalculer_cotations=None, constr
     from egalyx import incidents, signalements, maitrise
     maitrise.enregistrer(app)               # dispositifs de maîtrise et plans d'action des risques : droits, vérifications
     incidents.enregistrer(app)              # incidents : droits, délais (SLA), risque/dispositif facultatifs, Ma semaine
+    from egalyx import schema_organisations
+    schema_organisations.enregistrer(app)   # base existante : paramètres d'évaluation propres à chaque organisation
     signalements.enregistrer(app)           # signalements (ex-support) : déclarant, suivi, lien public protégé
     from egalyx import gestion_clients
     gestion_clients.enregistrer(app)        # super admin : supprimer / réinitialiser / exporter un client, synchroniser les droits
